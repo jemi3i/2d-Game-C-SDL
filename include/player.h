@@ -1,0 +1,62 @@
+#ifndef FONCTION_H_INCLUDED
+#define FONCTION_H_INCLUDED
+
+#include <SDL/SDL.h>
+#include <SDL/SDL_image.h>
+
+typedef struct {
+	SDL_Surface *img;     /* spritesheet du personnage */
+	SDL_Rect posscreen;   /* position sur l'ecran */
+	SDL_Rect posimg;      /* frame courante dans la spritesheet */
+
+	int  direction;       /* -1 = gauche, 1 = droite, 0 = immobile */
+	int  sens;            /* ligne d'animation (0 idle, 1 gauche, 2 droite) */
+
+	int  ground;          /* y du sol pour ce perso */
+
+	/* Mouvement horizontal */
+	float speed;          /* vitesse horizontale courante */
+
+	/* Saut / gravite */
+	int   isJump;         /* 1 si on a demande un saut */
+	int   onGround;       /* 1 si sur le sol */
+	float velocityY;      /* vitesse verticale */
+	float gravity;        /* gravite appliquee a chaque frame */
+	float jumpForce;      /* impulsion de saut */
+
+	/* Animation */
+	int animCounter;      /* compteur pour ralentir l'animation */
+	int animSpeed;        /* vitesse d'animation (frames avant changement) */
+} perso;
+
+typedef struct {
+	SDL_Rect pos;
+	SDL_Surface *img;
+} image;
+
+typedef struct {
+	int score;
+	int lives;
+	int state; /* 0 = menu, 1 = running, 2 = paused, 3 = game over */
+} GameState;
+
+
+/* Gestion du premier personnage */
+void init_perso(perso *p);
+void update_perso(perso *p);
+void render_perso(const perso *p, SDL_Surface *screen);
+void free_perso(perso *p);
+/* Gestion du saut (declenchement) */
+void trigger_jump(perso *p);
+
+
+/* Gestion des images simples */
+int  init_image(image *m, const char *path, int x, int y);
+void render_image(const image *A, SDL_Surface *screen);
+void free_image(image *A);
+
+/* HUD et etat de jeu */
+void init_game_state(GameState *g);
+void render_hud(SDL_Surface *screen, const GameState *g);
+
+#endif /* FONCTION_H_INCLUDED */

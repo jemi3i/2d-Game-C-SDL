@@ -2,6 +2,7 @@
 #include <SDL/SDL_image.h>
 
 #include <stdio.h>
+#include "player.h"
 
 static int die_sdl(const char *msg)
 {
@@ -34,21 +35,15 @@ int main(int argc, char **argv)
 		return die_img("IMG_Load failed");
 	}
 
-	int w = background->w;
-	int h = background->h;
-	SDL_Surface *screen = SDL_SetVideoMode(w, h, 32, SDL_SWSURFACE);
+	SDL_Surface *screen = SDL_SetVideoMode(1200, 600, 32, SDL_SWSURFACE);
 	if (!screen) {
-		w = 800;
-		h = 600;
-		screen = SDL_SetVideoMode(w, h, 32, SDL_SWSURFACE);
-		if (!screen) {
-			SDL_FreeSurface(background);
-			return die_sdl("SDL_SetVideoMode failed");
-		}
+		SDL_FreeSurface(background);
+		return die_sdl("SDL_SetVideoMode failed");
 	}
 
-	SDL_BlitSurface(background, NULL, screen, NULL);
-	SDL_Flip(screen);
+	/* Initialisation du personnage */
+	perso player;
+	init_perso(&player);
 
 	int quit = 0;
 	while (!quit) {
@@ -61,15 +56,42 @@ int main(int argc, char **argv)
 			case SDL_KEYDOWN:
 				if (e.key.keysym.sym == SDLK_ESCAPE) {
 					quit = 1;
+				} else if (e.key.keysym.sym == SDLK_LEFT) {
+					player.direction = -1;
+					player.sens = 1;
+				} else if (e.key.keysym.sym == SDLK_RIGHT) {
+					player.direction = 1;
+					player.sens = 2;
+				} else if (e.key.keysym.sym == SDLK_SPACE || e.key.keysym.sym == SDLK_UP) {
+					trigger_jump(&player);
+				}
+				break;
+			case SDL_KEYUP:
+				if (e.key.keysym.sym == SDLK_LEFT && player.direction == -1) {
+					player.direction = 0;
+					player.sens = 0;
+				} else if (e.key.keysym.sym == SDLK_RIGHT && player.direction == 1) {
+					player.direction = 0;
+					player.sens = 0;
 				}
 				break;
 			default:
 				break;
 			}
 		}
+
+		/* Mise à jour du personnage */
+		update_perso(&player);
+
+		/* Rendu */
+		SDL_BlitSurface(background, NULL, screen, NULL);
+		render_perso(&player, screen);
+		SDL_Flip(screen);
+
 		SDL_Delay(16);
 	}
 
+	free_perso(&player);
 	SDL_FreeSurface(background);
 	return 0;
 }

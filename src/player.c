@@ -1,0 +1,214 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include "player.h"
+
+
+
+
+void init_perso(perso *p)
+{
+	if (!p)
+		return;
+
+	p->img = IMG_Load("assets/s1.png");
+	if (p->img == NULL) {
+		fprintf(stderr, "Erreur: impossible de charger assets/s1.png\n");
+		return;
+	} 
+
+	p->posimg.x = 0;
+	p->posimg.y = 0;
+	p->posimg.w = 624 / 3;  
+	p->posimg.h = 340 / 1;  
+
+	p->posscreen.x = 200;
+	p->posscreen.y = 600 - p->posimg.h;  /* Position au sol */
+	p->ground      = 600 - p->posimg.h;
+
+	p->direction = 0;
+	p->sens      = 0;
+	p->speed     = 0.0f;
+
+	p->isJump    = 0;
+	p->onGround  = 1;
+	p->velocityY = 0.0f;
+	p->gravity   = 0.8f;
+	p->jumpForce = 15.0f;
+
+	p->animCounter = 0;
+	p->animSpeed   = 8;  /* Change de frame toutes les 8 frames (~8 FPS d'animation) */
+}
+
+
+void trigger_jump(perso *p)
+{
+	if (!p)
+		return;
+
+	if (p->onGround) {
+		p->isJump   = 1;
+		p->onGround = 0;
+		p->velocityY = -p->jumpForce;
+	}
+}
+
+static void animate_perso(perso *p)
+{
+	if (!p || !p->img)
+		return;
+
+	p->posimg.y = p->sens * p->posimg.h;
+
+	/* Incrementer le compteur et changer de frame seulement quand il atteint animSpeed */
+	p->animCounter++;
+	if (p->animCounter >= p->animSpeed) {
+		p->animCounter = 0;
+		p->posimg.x += p->posimg.w;
+		if (p->posimg.x >= 624 - p->posimg.w) {
+			p->posimg.x = 0;
+		}
+	}
+}
+
+void update_perso(perso *p)
+{
+	if (!p || !p->img)
+		return;
+
+	/* Mouvement horizontal avec acceleration simple */
+	if (p->direction == 1 && p->speed < 7.0f) {
+		p->speed += 0.5f;
+	} else if (p->direction == -1 && p->speed > -7.0f) {
+		p->speed -= 0.5f;
+	} else if (p->direction == 0) {
+		/* friction */
+		if (p->speed > 0.1f)
+			p->speed -= 0.3f;
+		else if (p->speed < -0.1f)
+			p->speed += 0.3f;
+		else
+			p->speed = 0.0f;
+	}
+
+	p->posscreen.x += (int)p->speed;
+
+	/* Limites de l'ecran */
+	if (p->posscreen.x < 0)
+		p->posscreen.x = 0;
+	if (p->posscreen.x + p->posimg.w > 1200)
+		p->posscreen.x = 1200 - p->posimg.w;
+
+	/* Gravite / saut */
+	p->velocityY += p->gravity;
+	p->posscreen.y += (int)p->velocityY;
+
+	if (p->posscreen.y >= p->ground) {
+		p->posscreen.y = p->ground;
+		p->velocityY   = 0.0f;
+		p->onGround    = 1;
+		p->isJump      = 0;
+	}
+
+	animate_perso(p);
+}
+
+void render_perso(const perso *p, SDL_Surface *screen)
+{
+	if (!p || !p->img || !screen)
+		return;
+
+	SDL_BlitSurface(p->img, (SDL_Rect *)&p->posimg, screen,
+					(SDL_Rect *)&p->posscreen);
+}
+
+void free_perso(perso *p)
+{
+	if (!p)
+		return;
+
+	if (p->img) {
+		SDL_FreeSurface(p->img);
+		p->img = NULL;
+	}
+}
+
+/*
+ * Gestion du second personnage (meme logique)
+ */
+
+
+
+
+
+
+
+/*
+ * Gestion des images simples
+ */
+
+int init_image(image *m, const char *path, int x, int y)
+{
+	if (!m || !path)
+		return 0;
+
+	m->img = IMG_Load(path);
+	if (m->img == NULL) {
+		fprintf(stderr, "Erreur: impossible de charger %s\n", path);
+		return 0;
+	}
+
+	m->pos.x = x;
+	m->pos.y = y;
+	return 1;
+}
+
+void render_image(const image *A, SDL_Surface *screen)
+{
+	if (!A || !A->img || !screen)
+		return;
+
+	SDL_BlitSurface(A->img, NULL, screen, (SDL_Rect *)&A->pos);
+}
+
+void free_image(image *A)
+{
+	if (!A)
+		return;
+
+	if (A->img) {
+		SDL_FreeSurface(A->img);
+		A->img = NULL;
+	}
+}
+
+/*
+ * Etat de jeu et HUD (version minimale sans texte SDL_ttf)
+ */
+
+void init_game_state(GameState *g)
+{
+	if (!g)
+		return;
+
+	g->score = 0;
+	g->lives = 3;
+	g->state = 1; /* directement en mode jeu pour l'instant */
+}
+
+void render_hud(SDL_Surface *screen, const GameState *g)
+{
+	(void)g;
+
+	if (!screen)
+		return;
+
+	/* HUD minimal: on pourrait dessiner un bandeau en haut, mais sans SDL_ttf
+	   on se limite pour l'instant a la logique interne (score/vies dans GameState).
+	   Tu pourras rajouter du texte plus tard avec SDL_ttf. */
+}
+
+
+
+
+
+

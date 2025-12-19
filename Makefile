@@ -11,7 +11,7 @@ IMG_LIBS   := $(shell pkg-config --libs   SDL_image 2>/dev/null)
 BIN_DIR := buikd
 BIN := $(BIN_DIR)/game
 
-SRC := src/main.c
+SRC := src/main.c src/player.c
 OBJ := $(SRC:src/%.c=$(BIN_DIR)/%.o)
 
 .PHONY: all run clean
@@ -22,7 +22,7 @@ $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
 
 $(BIN_DIR)/%.o: src/%.c | $(BIN_DIR)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(IMG_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(IMG_CFLAGS) -I include -c $< -o $@
 
 $(BIN): $(OBJ)
 	$(CC) $(OBJ) -o $@ $(SDL_LIBS) $(IMG_LIBS)
