@@ -26,6 +26,5 @@ make
 make run
 ```
 
-Ou avec un autre fichier image :
 
 
