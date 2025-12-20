@@ -14,16 +14,26 @@ void init_perso(perso *p)
 	if (p->img == NULL) {
 		fprintf(stderr, "Erreur: impossible de charger assets/s1.png\n");
 		return;
-	} 
+	}
 
+	/* Redimensionner le spritesheet à 50% */
+	p->scale = 0.5f;
+	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	if (p->imgScaled == NULL) {
+		fprintf(stderr, "Erreur: impossible de redimensionner le spritesheet\n");
+		p->imgScaled = p->img;  /* fallback */
+		p->scale = 1.0f;
+	}
+
+	/* Dimensions adaptées à l'échelle */
 	p->posimg.x = 0;
 	p->posimg.y = 0;
-	p->posimg.w = 624 / 3;  
-	p->posimg.h = 340 / 1;  
+	p->posimg.w = (int)((624 / 3) * p->scale);
+	p->posimg.h = (int)(340 * p->scale);
 
 	p->posscreen.x = 200;
-	p->posscreen.y = 600 - p->posimg.h;  /* Position au sol */
-	p->ground      = 600 - p->posimg.h;
+	p->posscreen.y = 480 - p->posimg.h;  /* Position au sol */
+	p->ground      = 480 - p->posimg.h;
 
 	p->direction = 0;
 	p->sens      = 0;
@@ -54,17 +64,17 @@ void trigger_jump(perso *p)
 
 static void animate_perso(perso *p)
 {
-	if (!p || !p->img)
+	if (!p || !p->imgScaled)
 		return;
 
-	p->posimg.y = p->sens * p->posimg.h;
+	p->posimg.y = (int)(p->sens * 340 * p->scale);
 
 	/* Incrementer le compteur et changer de frame seulement quand il atteint animSpeed */
 	p->animCounter++;
 	if (p->animCounter >= p->animSpeed) {
 		p->animCounter = 0;
 		p->posimg.x += p->posimg.w;
-		if (p->posimg.x >= 624 - p->posimg.w) {
+		if (p->posimg.x >= (int)(624 * p->scale) - p->posimg.w) {
 			p->posimg.x = 0;
 		}
 	}
@@ -72,7 +82,7 @@ static void animate_perso(perso *p)
 
 void update_perso(perso *p)
 {
-	if (!p || !p->img)
+	if (!p || !p->imgScaled)
 		return;
 
 	/* Mouvement horizontal avec acceleration simple */
@@ -114,10 +124,10 @@ void update_perso(perso *p)
 
 void render_perso(const perso *p, SDL_Surface *screen)
 {
-	if (!p || !p->img || !screen)
+	if (!p || !p->imgScaled || !screen)
 		return;
 
-	SDL_BlitSurface(p->img, (SDL_Rect *)&p->posimg, screen,
+	SDL_BlitSurface(p->imgScaled, (SDL_Rect *)&p->posimg, screen,
 					(SDL_Rect *)&p->posscreen);
 }
 
@@ -126,6 +136,10 @@ void free_perso(perso *p)
 	if (!p)
 		return;
 
+	if (p->imgScaled && p->imgScaled != p->img) {
+		SDL_FreeSurface(p->imgScaled);
+		p->imgScaled = NULL;
+	}
 	if (p->img) {
 		SDL_FreeSurface(p->img);
 		p->img = NULL;

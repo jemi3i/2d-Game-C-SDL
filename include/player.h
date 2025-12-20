@@ -3,11 +3,14 @@
 
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
+#include <SDL/SDL_rotozoom.h>
 
 typedef struct {
-	SDL_Surface *img;     /* spritesheet du personnage */
-	SDL_Rect posscreen;   /* position sur l'ecran */
-	SDL_Rect posimg;      /* frame courante dans la spritesheet */
+	SDL_Surface *img;        /* spritesheet du personnage */
+	SDL_Surface *imgScaled;  /* spritesheet redimensionné */
+	SDL_Rect posscreen;      /* position sur l'ecran */
+	SDL_Rect posimg;         /* frame courante dans la spritesheet */
+	float scale;             /* facteur d'échelle (0.5 = 50%) */
 
 	int  direction;       /* -1 = gauche, 1 = droite, 0 = immobile */
 	int  sens;            /* ligne d'animation (0 idle, 1 gauche, 2 droite) */
