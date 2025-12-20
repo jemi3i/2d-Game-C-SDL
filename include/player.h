@@ -30,6 +30,13 @@ typedef struct {
 	/* Animation */
 	int animCounter;      /* compteur pour ralentir l'animation */
 	int animSpeed;        /* vitesse d'animation (frames avant changement) */
+
+	/* Etat du personnage */
+	int state;            /* 0 = normal (s1), 1 = transformé (s2) */
+	int spriteWidth;      /* largeur totale du spritesheet */
+	int spriteHeight;     /* hauteur totale du spritesheet */
+	int nbFrames;         /* nombre de frames horizontales */
+	int nbRows;           /* nombre de lignes (directions) */
 } perso;
 
 typedef struct {
@@ -51,6 +58,8 @@ void render_perso(const perso *p, SDL_Surface *screen);
 void free_perso(perso *p);
 /* Gestion du saut (declenchement) */
 void trigger_jump(perso *p);
+/* Changement d'etat (transformation) */
+void toggle_state(perso *p);
 
 
 /* Gestion des images simples */

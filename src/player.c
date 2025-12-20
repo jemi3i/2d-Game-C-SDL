@@ -47,6 +47,13 @@ void init_perso(perso *p)
 
 	p->animCounter = 0;
 	p->animSpeed   = 8;  /* Change de frame toutes les 8 frames (~8 FPS d'animation) */
+
+	/* Etat initial */
+	p->state = 0;
+	p->spriteWidth = 624;
+	p->spriteHeight = 340;
+	p->nbFrames = 3;
+	p->nbRows = 1;  /* s1.png n'a qu'une ligne */
 }
 
 
@@ -62,19 +69,88 @@ void trigger_jump(perso *p)
 	}
 }
 
+void toggle_state(perso *p)
+{
+	if (!p)
+		return;
+
+	/* Libérer les anciennes surfaces */
+	if (p->imgScaled && p->imgScaled != p->img) {
+		SDL_FreeSurface(p->imgScaled);
+		p->imgScaled = NULL;
+	}
+	if (p->img) {
+		SDL_FreeSurface(p->img);
+		p->img = NULL;
+	}
+
+	/* Changer d'état */
+	p->state = (p->state == 0) ? 1 : 0;
+
+	/* Charger le nouveau sprite */
+	if (p->state == 0) {
+		/* État normal - s1.png (624x340, 3 frames, 1 ligne) */
+		p->img = IMG_Load("assets/s1.png");
+		p->spriteWidth = 624;
+		p->spriteHeight = 340;
+		p->nbFrames = 3;
+		p->nbRows = 1;
+	} else {
+		/* État transformé - s2.png (1814x312, 7 frames, 1 ligne) */
+		p->img = IMG_Load("assets/s2.png");
+		p->spriteWidth = 1814;
+		p->spriteHeight = 312;
+		p->nbFrames = 8;
+		p->nbRows = 1;
+	}
+
+	if (p->img == NULL) {
+		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
+		return;
+	}
+
+	/* Redimensionner */
+	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	if (p->imgScaled == NULL) {
+		p->imgScaled = p->img;
+	}
+
+	/* Mettre à jour les dimensions */
+	p->posimg.x = 0;
+	p->posimg.y = 0;
+	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
+	p->posimg.h = (int)(p->spriteHeight * p->scale);
+
+	/* Réinitialiser l'animation */
+	p->animCounter = 0;
+	p->sens = 0;
+
+	/* Repositionner au sol - toujours forcer la position */
+	p->ground = 480 - p->posimg.h;
+	p->posscreen.y = p->ground;
+	p->velocityY = 0.0f;
+	p->onGround = 1;
+	p->isJump = 0;
+}
+
 static void animate_perso(perso *p)
 {
 	if (!p || !p->imgScaled)
 		return;
 
-	p->posimg.y = (int)(p->sens * 340 * p->scale);
+	/* Si plusieurs lignes, utiliser sens pour la direction, sinon rester sur ligne 0 */
+	if (p->nbRows > 1) {
+		p->posimg.y = (int)(p->sens * (p->spriteHeight / p->nbRows) * p->scale);
+	} else {
+		p->posimg.y = 0;
+	}
 
 	/* Incrementer le compteur et changer de frame seulement quand il atteint animSpeed */
 	p->animCounter++;
 	if (p->animCounter >= p->animSpeed) {
 		p->animCounter = 0;
 		p->posimg.x += p->posimg.w;
-		if (p->posimg.x >= (int)(624 * p->scale) - p->posimg.w) {
+		if (p->posimg.x >= (int)(p->spriteWidth * p->scale) - p->posimg.w) {
 			p->posimg.x = 0;
 		}
 	}

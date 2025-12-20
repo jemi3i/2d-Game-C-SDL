@@ -64,6 +64,8 @@ int main(int argc, char **argv)
 					player.sens = 2;
 				} else if (e.key.keysym.sym == SDLK_SPACE || e.key.keysym.sym == SDLK_UP) {
 					trigger_jump(&player);
+				} else if (e.key.keysym.sym == SDLK_f) {
+					toggle_state(&player);
 				}
 				break;
 			case SDL_KEYUP:
