@@ -50,10 +50,21 @@ void init_perso(perso *p)
 
 	/* Etat initial */
 	p->state = 0;
+	p->isTransforming = 0;
+	p->transformFrame = 0;
 	p->spriteWidth = 624;
 	p->spriteHeight = 340;
 	p->nbFrames = 3;
 	p->nbRows = 1;  /* s1.png n'a qu'une ligne */
+
+	/* Effet initialement désactivé */
+	p->effectImg = NULL;
+	p->effectScaled = NULL;
+	p->effectWidth = 1645;
+	p->effectHeight = 752;
+	p->effectNbFrames = 1;  /* Image statique, pas de frames */
+	p->effectFrameCounter = 0;
+	p->effectAnimCounter = 0;
 }
 
 
@@ -74,6 +85,10 @@ void toggle_state(perso *p)
 	if (!p)
 		return;
 
+	/* Ne pas déclencher si déjà en transformation */
+	if (p->isTransforming)
+		return;
+
 	/* Libérer les anciennes surfaces */
 	if (p->imgScaled && p->imgScaled != p->img) {
 		SDL_FreeSurface(p->imgScaled);
@@ -84,25 +99,17 @@ void toggle_state(perso *p)
 		p->img = NULL;
 	}
 
-	/* Changer d'état */
-	p->state = (p->state == 0) ? 1 : 0;
+	/* Passer à l'état transformé (s2) */
+	p->state = 1;
+	p->isTransforming = 1;
+	p->transformFrame = 0;
 
-	/* Charger le nouveau sprite */
-	if (p->state == 0) {
-		/* État normal - s1.png (624x340, 3 frames, 1 ligne) */
-		p->img = IMG_Load("assets/s1.png");
-		p->spriteWidth = 624;
-		p->spriteHeight = 340;
-		p->nbFrames = 3;
-		p->nbRows = 1;
-	} else {
-		/* État transformé - s2.png (1814x312, 7 frames, 1 ligne) */
-		p->img = IMG_Load("assets/s2.png");
-		p->spriteWidth = 1814;
-		p->spriteHeight = 312;
-		p->nbFrames = 8;
-		p->nbRows = 1;
-	}
+	/* Charger s2.png */
+	p->img = IMG_Load("assets/s2.png");
+	p->spriteWidth = 1814;
+	p->spriteHeight = 312;
+	p->nbFrames = 8;
+	p->nbRows = 1;
 
 	if (p->img == NULL) {
 		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
@@ -125,7 +132,79 @@ void toggle_state(perso *p)
 	p->animCounter = 0;
 	p->sens = 0;
 
-	/* Repositionner au sol - toujours forcer la position */
+	/* Repositionner au sol */
+	p->ground = 480 - p->posimg.h;
+	p->posscreen.y = p->ground;
+	p->velocityY = 0.0f;
+	p->onGround = 1;
+	p->isJump = 0;
+
+	/* L'effet s3 sera chargé à la dernière frame de s2 */
+	p->effectImg = NULL;
+	p->effectScaled = NULL;
+	p->effectFrameCounter = 0;
+	p->effectAnimCounter = 0;
+}
+
+/* Fonction interne pour revenir à l'état normal */
+static void return_to_normal(perso *p)
+{
+	if (!p)
+		return;
+
+	/* Libérer les surfaces de s2 */
+	if (p->imgScaled && p->imgScaled != p->img) {
+		SDL_FreeSurface(p->imgScaled);
+		p->imgScaled = NULL;
+	}
+	if (p->img) {
+		SDL_FreeSurface(p->img);
+		p->img = NULL;
+	}
+
+	/* Libérer l'effet s3 */
+	if (p->effectScaled && p->effectScaled != p->effectImg) {
+		SDL_FreeSurface(p->effectScaled);
+		p->effectScaled = NULL;
+	}
+	if (p->effectImg) {
+		SDL_FreeSurface(p->effectImg);
+		p->effectImg = NULL;
+	}
+
+	/* Revenir à s1 */
+	p->state = 0;
+	p->isTransforming = 0;
+	p->transformFrame = 0;
+
+	/* Charger s1.png */
+	p->img = IMG_Load("assets/s1.png");
+	p->spriteWidth = 624;
+	p->spriteHeight = 340;
+	p->nbFrames = 3;
+	p->nbRows = 1;
+
+	if (p->img == NULL) {
+		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
+		return;
+	}
+
+	/* Redimensionner */
+	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	if (p->imgScaled == NULL) {
+		p->imgScaled = p->img;
+	}
+
+	/* Mettre à jour les dimensions */
+	p->posimg.x = 0;
+	p->posimg.y = 0;
+	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
+	p->posimg.h = (int)(p->spriteHeight * p->scale);
+
+	/* Réinitialiser l'animation */
+	p->animCounter = 0;
+
+	/* Repositionner au sol */
 	p->ground = 480 - p->posimg.h;
 	p->posscreen.y = p->ground;
 	p->velocityY = 0.0f;
@@ -150,6 +229,55 @@ static void animate_perso(perso *p)
 	if (p->animCounter >= p->animSpeed) {
 		p->animCounter = 0;
 		p->posimg.x += p->posimg.w;
+
+		/* Si en transformation, compter les frames */
+		if (p->isTransforming) {
+			p->transformFrame++;
+
+			/* À la dernière frame de s2, charger et afficher l'effet s3 */
+			if (p->transformFrame == p->nbFrames - 1 && p->effectImg == NULL) {
+				p->effectImg = IMG_Load("assets/s3.png");
+				if (p->effectImg != NULL) {
+					p->effectScaled = zoomSurface(p->effectImg, p->scale, p->scale, SMOOTHING_ON);
+					if (p->effectScaled == NULL) {
+						p->effectScaled = p->effectImg;
+					}
+
+					/* Image statique - utiliser toute l'image */
+					p->effectFrame.x = 0;
+					p->effectFrame.y = 0;
+					p->effectFrame.w = (int)(p->effectWidth * p->scale);
+					p->effectFrame.h = (int)(p->effectHeight * p->scale);
+
+					/* Positionner l'effet devant le joueur */
+					p->effectPos.x = p->posscreen.x + p->posimg.w - 20;
+					p->effectPos.y = p->posscreen.y - (p->effectFrame.h - p->posimg.h) / 2;
+
+					p->effectFrameCounter = 0;
+				}
+			}
+
+			/* Afficher l'effet s3 pendant quelques frames puis revenir à l'état normal */
+			if (p->effectScaled) {
+				p->effectFrameCounter++;
+				/* Mettre à jour la position de l'effet (suivre le joueur) */
+				p->effectPos.x = p->posscreen.x + p->posimg.w - 20;
+				p->effectPos.y = p->posscreen.y - (p->effectFrame.h - p->posimg.h) / 2;
+
+				/* Afficher l'effet pendant 5 frames puis revenir à l'état normal */
+				if (p->effectFrameCounter >= 5) {
+					return_to_normal(p);
+					return;
+				}
+			} else {
+				/* Pas d'effet, continuer normalement jusqu'à la fin de s2 */
+				if (p->transformFrame >= p->nbFrames) {
+					return_to_normal(p);
+					return;
+				}
+			}
+		}
+
 		if (p->posimg.x >= (int)(p->spriteWidth * p->scale) - p->posimg.w) {
 			p->posimg.x = 0;
 		}
@@ -205,6 +333,12 @@ void render_perso(const perso *p, SDL_Surface *screen)
 
 	SDL_BlitSurface(p->imgScaled, (SDL_Rect *)&p->posimg, screen,
 					(SDL_Rect *)&p->posscreen);
+
+	/* Afficher l'effet s3 si en transformation */
+	if (p->isTransforming && p->effectScaled) {
+		SDL_BlitSurface(p->effectScaled, NULL, screen,
+						(SDL_Rect *)&p->effectPos);
+	}
 }
 
 void free_perso(perso *p)
@@ -219,6 +353,16 @@ void free_perso(perso *p)
 	if (p->img) {
 		SDL_FreeSurface(p->img);
 		p->img = NULL;
+	}
+
+	/* Libérer l'effet */
+	if (p->effectScaled && p->effectScaled != p->effectImg) {
+		SDL_FreeSurface(p->effectScaled);
+		p->effectScaled = NULL;
+	}
+	if (p->effectImg) {
+		SDL_FreeSurface(p->effectImg);
+		p->effectImg = NULL;
 	}
 }
 

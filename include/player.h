@@ -33,10 +33,23 @@ typedef struct {
 
 	/* Etat du personnage */
 	int state;            /* 0 = normal (s1), 1 = transformé (s2) */
+	int isTransforming;   /* 1 si en cours de transformation (animation s2) */
+	int transformFrame;   /* frame actuelle pendant la transformation */
 	int spriteWidth;      /* largeur totale du spritesheet */
 	int spriteHeight;     /* hauteur totale du spritesheet */
 	int nbFrames;         /* nombre de frames horizontales */
 	int nbRows;           /* nombre de lignes (directions) */
+
+	/* Effet d'attaque (s3.png) */
+	SDL_Surface *effectImg;       /* spritesheet de l'effet */
+	SDL_Surface *effectScaled;    /* effet redimensionné */
+	SDL_Rect effectPos;           /* position de l'effet sur l'écran */
+	SDL_Rect effectFrame;         /* frame courante de l'effet */
+	int effectWidth;              /* largeur totale du spritesheet effet */
+	int effectHeight;             /* hauteur totale du spritesheet effet */
+	int effectNbFrames;           /* nombre de frames de l'effet */
+	int effectFrameCounter;       /* frame actuelle de l'effet */
+	int effectAnimCounter;        /* compteur pour l'animation de l'effet */
 } perso;
 
 typedef struct {
