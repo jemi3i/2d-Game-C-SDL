@@ -28,6 +28,4 @@ make run
 
 Ou avec un autre fichier image :
 
-```bash
-./buikd/game assets/s1.png
-```
+
