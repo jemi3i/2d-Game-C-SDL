@@ -65,6 +65,10 @@ void init_perso(perso *p)
 	p->effectNbFrames = 1;  /* Image statique, pas de frames */
 	p->effectFrameCounter = 0;
 	p->effectAnimCounter = 0;
+
+	/* Animation de mouvement */
+	p->isMovingRight = 0;
+	p->lastDirection = 0;
 }
 
 
@@ -78,6 +82,70 @@ void trigger_jump(perso *p)
 		p->onGround = 0;
 		p->velocityY = -p->jumpForce;
 	}
+}
+
+void set_moving_sprite(perso *p, int moving_right)
+{
+	if (!p)
+		return;
+
+	/* Ne pas changer si en transformation */
+	if (p->isTransforming)
+		return;
+
+	/* Ne rien faire si l'état est déjà correct */
+	if (p->isMovingRight == moving_right)
+		return;
+
+	/* Libérer les anciennes surfaces */
+	if (p->imgScaled && p->imgScaled != p->img) {
+		SDL_FreeSurface(p->imgScaled);
+		p->imgScaled = NULL;
+	}
+	if (p->img) {
+		SDL_FreeSurface(p->img);
+		p->img = NULL;
+	}
+
+	p->isMovingRight = moving_right;
+
+	if (moving_right) {
+		/* Charger s4.png pour le mouvement droite - première frame seulement */
+		p->img = IMG_Load("assets/s4.png");
+		p->spriteWidth = 1360;
+		p->spriteHeight = 312;
+		p->nbFrames = 5;  /* Pour le calcul de la largeur de frame */
+	} else {
+		/* Charger s1.png pour idle (624x340, 3 frames) */
+		p->img = IMG_Load("assets/s1.png");
+		p->spriteWidth = 624;
+		p->spriteHeight = 340;
+		p->nbFrames = 3;
+	}
+
+	if (p->img == NULL) {
+		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
+		return;
+	}
+
+	/* Redimensionner */
+	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	if (p->imgScaled == NULL) {
+		p->imgScaled = p->img;
+	}
+
+	/* Mettre à jour les dimensions */
+	p->posimg.x = 0;  /* Toujours première frame */
+	p->posimg.y = 0;
+	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
+	p->posimg.h = (int)(p->spriteHeight * p->scale);
+
+	/* Réinitialiser l'animation */
+	p->animCounter = 0;
+
+	/* Repositionner au sol */
+	p->ground = 480 - p->posimg.h;
+	p->posscreen.y = p->ground;
 }
 
 void toggle_state(perso *p)
@@ -216,6 +284,13 @@ static void animate_perso(perso *p)
 {
 	if (!p || !p->imgScaled)
 		return;
+
+	/* Si en mouvement droite (s4), garder la première frame - pas d'animation */
+	if (p->isMovingRight) {
+		p->posimg.x = 0;
+		p->posimg.y = 0;
+		return;
+	}
 
 	/* Si plusieurs lignes, utiliser sens pour la direction, sinon rester sur ligne 0 */
 	if (p->nbRows > 1) {

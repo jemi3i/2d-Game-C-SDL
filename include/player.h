@@ -50,6 +50,10 @@ typedef struct {
 	int effectNbFrames;           /* nombre de frames de l'effet */
 	int effectFrameCounter;       /* frame actuelle de l'effet */
 	int effectAnimCounter;        /* compteur pour l'animation de l'effet */
+
+	/* Animation de mouvement */
+	int isMovingRight;            /* 1 si en cours de déplacement droite (s4) */
+	int lastDirection;            /* dernière direction pour détecter le changement */
 } perso;
 
 typedef struct {
@@ -73,6 +77,8 @@ void free_perso(perso *p);
 void trigger_jump(perso *p);
 /* Changement d'etat (transformation) */
 void toggle_state(perso *p);
+/* Changement de sprite selon le mouvement */
+void set_moving_sprite(perso *p, int moving_right);
 
 
 /* Gestion des images simples */

@@ -62,6 +62,7 @@ int main(int argc, char **argv)
 				} else if (e.key.keysym.sym == SDLK_RIGHT) {
 					player.direction = 1;
 					player.sens = 2;
+					set_moving_sprite(&player, 1);  /* Charger s4.png */
 				} else if (e.key.keysym.sym == SDLK_SPACE || e.key.keysym.sym == SDLK_UP) {
 					trigger_jump(&player);
 				} else if (e.key.keysym.sym == SDLK_f) {
@@ -75,6 +76,7 @@ int main(int argc, char **argv)
 				} else if (e.key.keysym.sym == SDLK_RIGHT && player.direction == 1) {
 					player.direction = 0;
 					player.sens = 0;
+					set_moving_sprite(&player, 0);  /* Revenir à s1.png */
 				}
 				break;
 			default:
