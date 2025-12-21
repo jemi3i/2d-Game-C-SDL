@@ -59,6 +59,7 @@ int main(int argc, char **argv)
 				} else if (e.key.keysym.sym == SDLK_LEFT) {
 					player.direction = -1;
 					player.sens = 1;
+					set_moving_sprite(&player, -1);  /* Charger s4.png flippé */
 				} else if (e.key.keysym.sym == SDLK_RIGHT) {
 					player.direction = 1;
 					player.sens = 2;
@@ -73,6 +74,7 @@ int main(int argc, char **argv)
 				if (e.key.keysym.sym == SDLK_LEFT && player.direction == -1) {
 					player.direction = 0;
 					player.sens = 0;
+					set_moving_sprite(&player, 0);  /* Revenir à s1.png */
 				} else if (e.key.keysym.sym == SDLK_RIGHT && player.direction == 1) {
 					player.direction = 0;
 					player.sens = 0;

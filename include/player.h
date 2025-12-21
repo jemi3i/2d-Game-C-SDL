@@ -53,6 +53,7 @@ typedef struct {
 
 	/* Animation de mouvement */
 	int isMovingRight;            /* 1 si en cours de déplacement droite (s4) */
+	int isMovingLeft;             /* 1 si en cours de déplacement gauche (s4 flip) */
 	int lastDirection;            /* dernière direction pour détecter le changement */
 } perso;
 
@@ -78,7 +79,7 @@ void trigger_jump(perso *p);
 /* Changement d'etat (transformation) */
 void toggle_state(perso *p);
 /* Changement de sprite selon le mouvement */
-void set_moving_sprite(perso *p, int moving_right);
+void set_moving_sprite(perso *p, int direction);  /* direction: -1=gauche, 0=idle, 1=droite */
 
 
 /* Gestion des images simples */

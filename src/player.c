@@ -68,6 +68,7 @@ void init_perso(perso *p)
 
 	/* Animation de mouvement */
 	p->isMovingRight = 0;
+	p->isMovingLeft = 0;
 	p->lastDirection = 0;
 }
 
@@ -84,7 +85,7 @@ void trigger_jump(perso *p)
 	}
 }
 
-void set_moving_sprite(perso *p, int moving_right)
+void set_moving_sprite(perso *p, int direction)
 {
 	if (!p)
 		return;
@@ -93,8 +94,12 @@ void set_moving_sprite(perso *p, int moving_right)
 	if (p->isTransforming)
 		return;
 
+	/* Déterminer le nouvel état */
+	int newMovingRight = (direction == 1) ? 1 : 0;
+	int newMovingLeft = (direction == -1) ? 1 : 0;
+
 	/* Ne rien faire si l'état est déjà correct */
-	if (p->isMovingRight == moving_right)
+	if (p->isMovingRight == newMovingRight && p->isMovingLeft == newMovingLeft)
 		return;
 
 	/* Libérer les anciennes surfaces */
@@ -107,29 +112,58 @@ void set_moving_sprite(perso *p, int moving_right)
 		p->img = NULL;
 	}
 
-	p->isMovingRight = moving_right;
+	p->isMovingRight = newMovingRight;
+	p->isMovingLeft = newMovingLeft;
 
-	if (moving_right) {
+	if (direction == 1) {
 		/* Charger s4.png pour le mouvement droite - première frame seulement */
 		p->img = IMG_Load("assets/s4.png");
 		p->spriteWidth = 1360;
 		p->spriteHeight = 312;
-		p->nbFrames = 5;  /* Pour le calcul de la largeur de frame */
+		p->nbFrames = 5;
+
+		if (p->img == NULL) {
+			fprintf(stderr, "Erreur: impossible de charger le sprite\n");
+			return;
+		}
+
+		/* Redimensionner normalement */
+		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	} else if (direction == -1) {
+		/* Charger s4.png pour le mouvement gauche - flip horizontal */
+		p->img = IMG_Load("assets/s4.png");
+		p->spriteWidth = 1360;
+		p->spriteHeight = 312;
+		p->nbFrames = 5;
+
+		if (p->img == NULL) {
+			fprintf(stderr, "Erreur: impossible de charger le sprite\n");
+			return;
+		}
+
+		/* Redimensionner avec flip horizontal (scale X négatif) */
+		SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		if (scaled) {
+			/* Flip horizontal */
+			p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
+			SDL_FreeSurface(scaled);
+		}
 	} else {
 		/* Charger s1.png pour idle (624x340, 3 frames) */
 		p->img = IMG_Load("assets/s1.png");
 		p->spriteWidth = 624;
 		p->spriteHeight = 340;
 		p->nbFrames = 3;
+
+		if (p->img == NULL) {
+			fprintf(stderr, "Erreur: impossible de charger le sprite\n");
+			return;
+		}
+
+		/* Redimensionner normalement */
+		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
 	}
 
-	if (p->img == NULL) {
-		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
-		return;
-	}
-
-	/* Redimensionner */
-	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
 	if (p->imgScaled == NULL) {
 		p->imgScaled = p->img;
 	}
@@ -140,6 +174,11 @@ void set_moving_sprite(perso *p, int moving_right)
 	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
 	int oldHeight = p->posimg.h;
 	p->posimg.h = (int)(p->spriteHeight * p->scale);
+
+	/* Pour le mouvement gauche, commencer à la dernière frame (car image flippée) */
+	if (direction == -1) {
+		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
+	}
 
 	/* Réinitialiser l'animation */
 	p->animCounter = 0;
@@ -301,6 +340,13 @@ static void animate_perso(perso *p)
 		return;
 	}
 
+	/* Si en mouvement gauche (s4 flippé), garder la dernière frame - pas d'animation */
+	if (p->isMovingLeft) {
+		/* Pour l'image flippée, on garde la position calculée dans set_moving_sprite */
+		p->posimg.y = 0;
+		return;
+	}
+
 	/* Si plusieurs lignes, utiliser sens pour la direction, sinon rester sur ligne 0 */
 	if (p->nbRows > 1) {
 		p->posimg.y = (int)(p->sens * (p->spriteHeight / p->nbRows) * p->scale);
@@ -396,8 +442,8 @@ void update_perso(perso *p)
 	if (p->posscreen.x + p->posimg.w > 1200)
 		p->posscreen.x = 1200 - p->posimg.w;
 
-	/* Gravite / saut - seulement si pas en mouvement droite */
-	if (!p->isMovingRight) {
+	/* Gravite / saut - seulement si pas en mouvement droite ou gauche */
+	if (!p->isMovingRight && !p->isMovingLeft) {
 		p->velocityY += p->gravity;
 		p->posscreen.y += (int)p->velocityY;
 
