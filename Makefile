@@ -14,7 +14,7 @@ GFX_LIBS   := $(shell pkg-config --libs   SDL_gfx 2>/dev/null)
 BIN_DIR := buikd
 BIN := $(BIN_DIR)/game
 
-SRC := src/main.c src/player.c
+SRC := src/main.c src/player.c src/monster.c
 OBJ := $(SRC:src/%.c=$(BIN_DIR)/%.o)
 
 .PHONY: all run clean

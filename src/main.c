@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include "player.h"
+#include "monster.h"
 
 static int die_sdl(const char *msg)
 {
@@ -44,6 +45,10 @@ int main(int argc, char **argv)
 	/* Initialisation du personnage */
 	perso player;
 	init_perso(&player);
+
+	/* Initialisation du monstre */
+	monster enemy;
+	init_monster(&enemy, 800, 600, 1100);  /* Position X=800, patrouille entre 600 et 1100 */
 
 	int quit = 0;
 	while (!quit) {
@@ -89,8 +94,12 @@ int main(int argc, char **argv)
 		/* Mise à jour du personnage */
 		update_perso(&player);
 
+		/* Mise à jour du monstre */
+		update_monster(&enemy);
+
 		/* Rendu */
 		SDL_BlitSurface(background, NULL, screen, NULL);
+		render_monster(&enemy, screen);
 		render_perso(&player, screen);
 		SDL_Flip(screen);
 
@@ -98,6 +107,7 @@ int main(int argc, char **argv)
 	}
 
 	free_perso(&player);
+	free_monster(&enemy);
 	SDL_FreeSurface(background);
 	return 0;
 }
