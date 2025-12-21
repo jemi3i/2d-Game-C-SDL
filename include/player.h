@@ -55,6 +55,7 @@ typedef struct {
 	int isMovingRight;            /* 1 si en cours de déplacement droite (s4) */
 	int isMovingLeft;             /* 1 si en cours de déplacement gauche (s4 flip) */
 	int lastDirection;            /* dernière direction pour détecter le changement */
+	int facingLeft;               /* 1 si le personnage regarde à gauche */
 } perso;
 
 typedef struct {

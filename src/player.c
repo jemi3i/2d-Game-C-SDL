@@ -70,6 +70,7 @@ void init_perso(perso *p)
 	p->isMovingRight = 0;
 	p->isMovingLeft = 0;
 	p->lastDirection = 0;
+	p->facingLeft = 0;  /* Commence en regardant à droite */
 }
 
 
@@ -114,6 +115,14 @@ void set_moving_sprite(perso *p, int direction)
 
 	p->isMovingRight = newMovingRight;
 	p->isMovingLeft = newMovingLeft;
+
+	/* Mettre à jour la direction du regard */
+	if (direction == 1) {
+		p->facingLeft = 0;
+	} else if (direction == -1) {
+		p->facingLeft = 1;
+	}
+	/* direction == 0 garde la direction précédente */
 
 	if (direction == 1) {
 		/* Charger s4.png pour le mouvement droite - première frame seulement */
@@ -160,8 +169,16 @@ void set_moving_sprite(perso *p, int direction)
 			return;
 		}
 
-		/* Redimensionner normalement */
-		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		/* Redimensionner - flip si regarde à gauche */
+		if (p->facingLeft) {
+			SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+			if (scaled) {
+				p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
+				SDL_FreeSurface(scaled);
+			}
+		} else {
+			p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		}
 	}
 
 	if (p->imgScaled == NULL) {
@@ -169,15 +186,21 @@ void set_moving_sprite(perso *p, int direction)
 	}
 
 	/* Mettre à jour les dimensions */
-	p->posimg.x = 0;  /* Toujours première frame */
 	p->posimg.y = 0;
 	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
 	int oldHeight = p->posimg.h;
 	p->posimg.h = (int)(p->spriteHeight * p->scale);
 
-	/* Pour le mouvement gauche, commencer à la dernière frame (car image flippée) */
+	/* Définir la frame de départ */
 	if (direction == -1) {
+		/* Mouvement gauche: dernière frame du sprite flippé (statique) */
 		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
+	} else if (direction == 0 && p->facingLeft) {
+		/* Idle regardant à gauche: dernière frame du sprite flippé */
+		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
+	} else {
+		/* Mouvement droite, idle regardant à droite: première frame */
+		p->posimg.x = 0;
 	}
 
 	/* Réinitialiser l'animation */
@@ -204,6 +227,10 @@ void toggle_state(perso *p)
 	/* Ne pas déclencher si déjà en transformation */
 	if (p->isTransforming)
 		return;
+
+	/* Arrêter le mouvement pendant l'attaque */
+	p->isMovingLeft = 0;
+	p->isMovingRight = 0;
 
 	/* Libérer les anciennes surfaces */
 	if (p->imgScaled && p->imgScaled != p->img) {
@@ -232,17 +259,35 @@ void toggle_state(perso *p)
 		return;
 	}
 
-	/* Redimensionner */
-	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	/* Redimensionner - flip si regarde à gauche */
+	if (p->facingLeft) {
+		SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		if (scaled) {
+			p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
+			SDL_FreeSurface(scaled);
+		}
+		if (p->imgScaled == NULL) {
+			p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		}
+	} else {
+		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	}
 	if (p->imgScaled == NULL) {
 		p->imgScaled = p->img;
 	}
 
 	/* Mettre à jour les dimensions */
-	p->posimg.x = 0;
 	p->posimg.y = 0;
 	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
 	p->posimg.h = (int)(p->spriteHeight * p->scale);
+
+	/* Position de départ de l'animation */
+	if (p->facingLeft) {
+		/* Sprite flippé: commencer à droite (dernière frame visuellement) */
+		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
+	} else {
+		p->posimg.x = 0;
+	};
 
 	/* Réinitialiser l'animation */
 	p->animCounter = 0;
@@ -305,17 +350,31 @@ static void return_to_normal(perso *p)
 		return;
 	}
 
-	/* Redimensionner */
-	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	/* Redimensionner - flip si regarde à gauche */
+	if (p->facingLeft) {
+		SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		if (scaled) {
+			p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
+			SDL_FreeSurface(scaled);
+		}
+	} else {
+		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+	}
 	if (p->imgScaled == NULL) {
 		p->imgScaled = p->img;
 	}
 
 	/* Mettre à jour les dimensions */
-	p->posimg.x = 0;
 	p->posimg.y = 0;
 	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
 	p->posimg.h = (int)(p->spriteHeight * p->scale);
+
+	/* Position de départ: dernière frame si flippé */
+	if (p->facingLeft) {
+		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
+	} else {
+		p->posimg.x = 0;
+	}
 
 	/* Réinitialiser l'animation */
 	p->animCounter = 0;
@@ -358,15 +417,40 @@ static void animate_perso(perso *p)
 	p->animCounter++;
 	if (p->animCounter >= p->animSpeed) {
 		p->animCounter = 0;
-		p->posimg.x += p->posimg.w;
+		
+		/* Animer selon la direction */
+		if (p->facingLeft && p->isTransforming) {
+			/* Sprite flippé: animer de droite à gauche */
+			p->posimg.x -= p->posimg.w;
+			if (p->posimg.x < 0) {
+				p->posimg.x = 0;
+			}
+		} else {
+			/* Sprite normal: animer de gauche à droite */
+			p->posimg.x += p->posimg.w;
+			/* Boucler seulement si pas en transformation */
+			if (p->posimg.x >= (int)(p->spriteWidth * p->scale) && !p->isTransforming) {
+				p->posimg.x = 0;
+			}
+		}
 
 		/* Si en transformation, compter les frames */
 		if (p->isTransforming) {
 			p->transformFrame++;
 
-			/* À la dernière frame de s2, charger et afficher l'effet s3 */
+			/* À la dernière frame de s2, charger et afficher l'effet */
 			if (p->transformFrame == p->nbFrames - 1 && p->effectImg == NULL) {
-				p->effectImg = IMG_Load("assets/s3.png");
+				if (p->facingLeft) {
+					/* Attaque gauche: s5.png */
+					p->effectImg = IMG_Load("assets/s5.png");
+					p->effectWidth = 1224;
+					p->effectHeight = 496;
+				} else {
+					/* Attaque droite: s3.png */
+					p->effectImg = IMG_Load("assets/s3.png");
+					p->effectWidth = 1645;
+					p->effectHeight = 752;
+				}
 				if (p->effectImg != NULL) {
 					p->effectScaled = zoomSurface(p->effectImg, p->scale, p->scale, SMOOTHING_ON);
 					if (p->effectScaled == NULL) {
@@ -379,19 +463,31 @@ static void animate_perso(perso *p)
 					p->effectFrame.w = (int)(p->effectWidth * p->scale);
 					p->effectFrame.h = (int)(p->effectHeight * p->scale);
 
-					/* Positionner l'effet devant le joueur */
-					p->effectPos.x = p->posscreen.x + p->posimg.w - 20;
+					/* Positionner l'effet selon la direction */
+					int overlap = 20;
+					if (p->facingLeft) {
+						/* Effet à gauche du joueur */
+						p->effectPos.x = p->posscreen.x - p->effectFrame.w + overlap;
+					} else {
+						/* Effet à droite du joueur */
+						p->effectPos.x = p->posscreen.x + p->posimg.w - overlap;
+					}
 					p->effectPos.y = p->posscreen.y - (p->effectFrame.h - p->posimg.h) / 2;
 
 					p->effectFrameCounter = 0;
 				}
 			}
 
-			/* Afficher l'effet s3 pendant quelques frames puis revenir à l'état normal */
+			/* Afficher l'effet pendant quelques frames puis revenir à l'état normal */
 			if (p->effectScaled) {
 				p->effectFrameCounter++;
 				/* Mettre à jour la position de l'effet (suivre le joueur) */
-				p->effectPos.x = p->posscreen.x + p->posimg.w - 20;
+				int overlap = 20;
+				if (p->facingLeft) {
+					p->effectPos.x = p->posscreen.x - p->effectFrame.w + overlap;
+				} else {
+					p->effectPos.x = p->posscreen.x + p->posimg.w - overlap;
+				}
 				p->effectPos.y = p->posscreen.y - (p->effectFrame.h - p->posimg.h) / 2;
 
 				/* Afficher l'effet pendant 5 frames puis revenir à l'état normal */
@@ -408,8 +504,11 @@ static void animate_perso(perso *p)
 			}
 		}
 
-		if (p->posimg.x >= (int)(p->spriteWidth * p->scale) - p->posimg.w) {
-			p->posimg.x = 0;
+		/* Boucler l'animation (pour sprites non-flippés) */
+		if (!p->facingLeft) {
+			if (p->posimg.x >= (int)(p->spriteWidth * p->scale) - p->posimg.w) {
+				p->posimg.x = 0;
+			}
 		}
 	}
 }
