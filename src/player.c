@@ -138,14 +138,23 @@ void set_moving_sprite(perso *p, int moving_right)
 	p->posimg.x = 0;  /* Toujours première frame */
 	p->posimg.y = 0;
 	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
+	int oldHeight = p->posimg.h;
 	p->posimg.h = (int)(p->spriteHeight * p->scale);
 
 	/* Réinitialiser l'animation */
 	p->animCounter = 0;
 
-	/* Repositionner au sol */
+	/* Mettre à jour le ground mais garder la position Y actuelle */
 	p->ground = 480 - p->posimg.h;
-	p->posscreen.y = p->ground;
+	
+	/* Ajuster la position Y pour compenser le changement de hauteur du sprite */
+	/* Le personnage garde sa position relative (pieds au même endroit) */
+	p->posscreen.y += (oldHeight - p->posimg.h);
+	
+	/* S'assurer qu'on ne dépasse pas le sol */
+	if (p->posscreen.y > p->ground) {
+		p->posscreen.y = p->ground;
+	}
 }
 
 void toggle_state(perso *p)
@@ -387,15 +396,17 @@ void update_perso(perso *p)
 	if (p->posscreen.x + p->posimg.w > 1200)
 		p->posscreen.x = 1200 - p->posimg.w;
 
-	/* Gravite / saut */
-	p->velocityY += p->gravity;
-	p->posscreen.y += (int)p->velocityY;
+	/* Gravite / saut - seulement si pas en mouvement droite */
+	if (!p->isMovingRight) {
+		p->velocityY += p->gravity;
+		p->posscreen.y += (int)p->velocityY;
 
-	if (p->posscreen.y >= p->ground) {
-		p->posscreen.y = p->ground;
-		p->velocityY   = 0.0f;
-		p->onGround    = 1;
-		p->isJump      = 0;
+		if (p->posscreen.y >= p->ground) {
+			p->posscreen.y = p->ground;
+			p->velocityY   = 0.0f;
+			p->onGround    = 1;
+			p->isJump      = 0;
+		}
 	}
 
 	animate_perso(p);
