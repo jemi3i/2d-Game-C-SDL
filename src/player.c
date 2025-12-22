@@ -2,674 +2,400 @@
 #include <stdlib.h>
 #include "player.h"
 
+/* ========================================
+ * Utilitaires Sprite
+ * ======================================== */
 
+SDL_Surface *load_and_scale(const char *path, float scale, int flip)
+{
+	SDL_Surface *img = IMG_Load(path);
+	if (!img) {
+		fprintf(stderr, "Erreur: impossible de charger %s\n", path);
+		return NULL;
+	}
 
+	SDL_Surface *scaled = zoomSurface(img, scale, scale, SMOOTHING_ON);
+	SDL_FreeSurface(img);
+
+	if (!scaled)
+		return NULL;
+
+	if (flip) {
+		SDL_Surface *flipped = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
+		SDL_FreeSurface(scaled);
+		return flipped;
+	}
+
+	return scaled;
+}
+
+void free_sprite(Sprite *s)
+{
+	if (!s)
+		return;
+	if (s->scaled) {
+		SDL_FreeSurface(s->scaled);
+		s->scaled = NULL;
+	}
+	if (s->img) {
+		SDL_FreeSurface(s->img);
+		s->img = NULL;
+	}
+}
+
+/* Helper: charger un sprite avec ses dimensions */
+static void load_sprite(Sprite *s, const char *path, int w, int h, int frames, float scale, int flip)
+{
+	s->img = NULL;
+	s->scaled = load_and_scale(path, scale, flip);
+	s->width = w;
+	s->height = h;
+	s->nbFrames = frames;
+	s->frame.x = flip ? (int)(w * scale) - (int)((w / frames) * scale) : 0;
+	s->frame.y = 0;
+	s->frame.w = (int)((w / frames) * scale);
+	s->frame.h = (int)(h * scale);
+}
+
+/* ========================================
+ * Initialisation
+ * ======================================== */
 
 void init_perso(perso *p)
 {
 	if (!p)
 		return;
 
-	p->img = IMG_Load("assets/s1.png");
-	if (p->img == NULL) {
-		fprintf(stderr, "Erreur: impossible de charger assets/s1.png\n");
-		return;
-	}
+	p->scale = SPRITE_SCALE;
 
-	/* Redimensionner le spritesheet à 50% */
-	p->scale = 0.5f;
-	p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-	if (p->imgScaled == NULL) {
-		fprintf(stderr, "Erreur: impossible de redimensionner le spritesheet\n");
-		p->imgScaled = p->img;  /* fallback */
-		p->scale = 1.0f;
-	}
+	/* Charger sprite idle (s1) */
+	load_sprite(&p->sprite, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT, 
+	            SPRITE_S1_FRAMES, p->scale, 0);
 
-	/* Dimensions adaptées à l'échelle */
-	p->posimg.x = 0;
-	p->posimg.y = 0;
-	p->posimg.w = (int)((624 / 3) * p->scale);
-	p->posimg.h = (int)(340 * p->scale);
-
+	/* Position initiale */
 	p->posscreen.x = 200;
-	p->posscreen.y = 480 - p->posimg.h;  /* Position au sol */
-	p->ground      = 480 - p->posimg.h;
+	p->posscreen.y = GROUND_Y - p->sprite.frame.h;
+	p->ground = p->posscreen.y;
 
+	/* État initial */
 	p->direction = 0;
-	p->sens      = 0;
-	p->speed     = 0.0f;
-
-	p->isJump    = 0;
-	p->onGround  = 1;
+	p->facingLeft = 0;
+	p->speed = 0.0f;
 	p->velocityY = 0.0f;
-	p->gravity   = 0.8f;
-	p->jumpForce = 15.0f;
+	p->onGround = 1;
 
+	/* Animation */
 	p->animCounter = 0;
-	p->animSpeed   = 8;  /* Change de frame toutes les 8 frames (~8 FPS d'animation) */
+	p->animSpeed = PLAYER_ANIM_SPEED;
 
-	/* Etat initial */
-	p->state = 0;
+	/* Attaque */
 	p->isTransforming = 0;
 	p->transformFrame = 0;
-	p->spriteWidth = 624;
-	p->spriteHeight = 340;
-	p->nbFrames = 3;
-	p->nbRows = 1;  /* s1.png n'a qu'une ligne */
-
-	/* Effet initialement désactivé */
-	p->effectImg = NULL;
-	p->effectScaled = NULL;
-	p->effectWidth = 1645;
-	p->effectHeight = 752;
-	p->effectNbFrames = 1;  /* Image statique, pas de frames */
-	p->effectFrameCounter = 0;
-	p->effectAnimCounter = 0;
-
-	/* Animation de mouvement */
 	p->isMovingRight = 0;
 	p->isMovingLeft = 0;
-	p->lastDirection = 0;
-	p->facingLeft = 0;  /* Commence en regardant à droite */
+	p->effectFrameCounter = 0;
+
+	/* Effet désactivé */
+	p->effect.img = NULL;
+	p->effect.scaled = NULL;
 }
 
+/* ========================================
+ * Saut
+ * ======================================== */
 
 void trigger_jump(perso *p)
 {
-	if (!p)
+	if (!p || !p->onGround)
 		return;
 
-	if (p->onGround) {
-		p->isJump   = 1;
-		p->onGround = 0;
-		p->velocityY = -p->jumpForce;
-	}
+	p->onGround = 0;
+	p->velocityY = -PLAYER_JUMP_FORCE;
 }
+
+/* ========================================
+ * Changement de sprite (mouvement)
+ * ======================================== */
 
 void set_moving_sprite(perso *p, int direction)
 {
-	if (!p)
+	if (!p || p->isTransforming)
 		return;
 
-	/* Ne pas changer si en transformation */
-	if (p->isTransforming)
+	int newRight = (direction == 1);
+	int newLeft = (direction == -1);
+
+	/* Pas de changement nécessaire */
+	if (p->isMovingRight == newRight && p->isMovingLeft == newLeft)
 		return;
 
-	/* Déterminer le nouvel état */
-	int newMovingRight = (direction == 1) ? 1 : 0;
-	int newMovingLeft = (direction == -1) ? 1 : 0;
-
-	/* Ne rien faire si l'état est déjà correct */
-	if (p->isMovingRight == newMovingRight && p->isMovingLeft == newMovingLeft)
-		return;
-
-	/* Libérer les anciennes surfaces */
-	if (p->imgScaled && p->imgScaled != p->img) {
-		SDL_FreeSurface(p->imgScaled);
-		p->imgScaled = NULL;
-	}
-	if (p->img) {
-		SDL_FreeSurface(p->img);
-		p->img = NULL;
+	/* Libérer l'ancien sprite */
+	if (p->sprite.scaled) {
+		SDL_FreeSurface(p->sprite.scaled);
+		p->sprite.scaled = NULL;
 	}
 
-	p->isMovingRight = newMovingRight;
-	p->isMovingLeft = newMovingLeft;
+	p->isMovingRight = newRight;
+	p->isMovingLeft = newLeft;
 
 	/* Mettre à jour la direction du regard */
-	if (direction == 1) {
-		p->facingLeft = 0;
-	} else if (direction == -1) {
-		p->facingLeft = 1;
-	}
-	/* direction == 0 garde la direction précédente */
+	if (direction != 0)
+		p->facingLeft = (direction == -1);
+
+	int oldHeight = p->sprite.frame.h;
 
 	if (direction == 1) {
-		/* Charger s4.png pour le mouvement droite - première frame seulement */
-		p->img = IMG_Load("assets/s4.png");
-		p->spriteWidth = 1360;
-		p->spriteHeight = 312;
-		p->nbFrames = 5;
-
-		if (p->img == NULL) {
-			fprintf(stderr, "Erreur: impossible de charger le sprite\n");
-			return;
-		}
-
-		/* Redimensionner normalement */
-		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
+		/* Mouvement droite */
+		load_sprite(&p->sprite, SPRITE_S4_PATH, SPRITE_S4_WIDTH, SPRITE_S4_HEIGHT,
+		            SPRITE_S4_FRAMES, p->scale, 0);
 	} else if (direction == -1) {
-		/* Charger s4.png pour le mouvement gauche - flip horizontal */
-		p->img = IMG_Load("assets/s4.png");
-		p->spriteWidth = 1360;
-		p->spriteHeight = 312;
-		p->nbFrames = 5;
-
-		if (p->img == NULL) {
-			fprintf(stderr, "Erreur: impossible de charger le sprite\n");
-			return;
-		}
-
-		/* Redimensionner avec flip horizontal (scale X négatif) */
-		SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-		if (scaled) {
-			/* Flip horizontal */
-			p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
-			SDL_FreeSurface(scaled);
-		}
+		/* Mouvement gauche (flippé) */
+		load_sprite(&p->sprite, SPRITE_S4_PATH, SPRITE_S4_WIDTH, SPRITE_S4_HEIGHT,
+		            SPRITE_S4_FRAMES, p->scale, 1);
 	} else {
-		/* Charger s1.png pour idle (624x340, 3 frames) */
-		p->img = IMG_Load("assets/s1.png");
-		p->spriteWidth = 624;
-		p->spriteHeight = 340;
-		p->nbFrames = 3;
-
-		if (p->img == NULL) {
-			fprintf(stderr, "Erreur: impossible de charger le sprite\n");
-			return;
-		}
-
-		/* Redimensionner - flip si regarde à gauche */
-		if (p->facingLeft) {
-			SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-			if (scaled) {
-				p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
-				SDL_FreeSurface(scaled);
-			}
-		} else {
-			p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-		}
+		/* Idle */
+		load_sprite(&p->sprite, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT,
+		            SPRITE_S1_FRAMES, p->scale, p->facingLeft);
 	}
 
-	if (p->imgScaled == NULL) {
-		p->imgScaled = p->img;
-	}
-
-	/* Mettre à jour les dimensions */
-	p->posimg.y = 0;
-	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
-	int oldHeight = p->posimg.h;
-	p->posimg.h = (int)(p->spriteHeight * p->scale);
-
-	/* Définir la frame de départ */
-	if (direction == -1) {
-		/* Mouvement gauche: dernière frame du sprite flippé (statique) */
-		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
-	} else if (direction == 0 && p->facingLeft) {
-		/* Idle regardant à gauche: dernière frame du sprite flippé */
-		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
-	} else {
-		/* Mouvement droite, idle regardant à droite: première frame */
-		p->posimg.x = 0;
-	}
-
-	/* Réinitialiser l'animation */
-	p->animCounter = 0;
-
-	/* Mettre à jour le ground mais garder la position Y actuelle */
-	p->ground = 480 - p->posimg.h;
-	
-	/* Ajuster la position Y pour compenser le changement de hauteur du sprite */
-	/* Le personnage garde sa position relative (pieds au même endroit) */
-	p->posscreen.y += (oldHeight - p->posimg.h);
-	
-	/* S'assurer qu'on ne dépasse pas le sol */
-	if (p->posscreen.y > p->ground) {
+	/* Ajuster la position Y */
+	p->ground = GROUND_Y - p->sprite.frame.h;
+	p->posscreen.y += (oldHeight - p->sprite.frame.h);
+	if (p->posscreen.y > p->ground)
 		p->posscreen.y = p->ground;
-	}
+
+	p->animCounter = 0;
 }
+
+/* ========================================
+ * Attaque (toggle_state)
+ * ======================================== */
 
 void toggle_state(perso *p)
 {
-	if (!p)
+	if (!p || p->isTransforming)
 		return;
 
-	/* Ne pas déclencher si déjà en transformation */
-	if (p->isTransforming)
-		return;
-
-	/* Arrêter le mouvement pendant l'attaque */
+	/* Arrêter le mouvement */
 	p->isMovingLeft = 0;
 	p->isMovingRight = 0;
 
-	/* Libérer les anciennes surfaces */
-	if (p->imgScaled && p->imgScaled != p->img) {
-		SDL_FreeSurface(p->imgScaled);
-		p->imgScaled = NULL;
-	}
-	if (p->img) {
-		SDL_FreeSurface(p->img);
-		p->img = NULL;
+	/* Libérer l'ancien sprite */
+	if (p->sprite.scaled) {
+		SDL_FreeSurface(p->sprite.scaled);
+		p->sprite.scaled = NULL;
 	}
 
-	/* Passer à l'état transformé (s2) */
-	p->state = 1;
+	/* Charger sprite d'attaque (s2) */
+	load_sprite(&p->sprite, SPRITE_S2_PATH, SPRITE_S2_WIDTH, SPRITE_S2_HEIGHT,
+	            SPRITE_S2_FRAMES, p->scale, p->facingLeft);
+
 	p->isTransforming = 1;
 	p->transformFrame = 0;
-
-	/* Charger s2.png */
-	p->img = IMG_Load("assets/s2.png");
-	p->spriteWidth = 1814;
-	p->spriteHeight = 312;
-	p->nbFrames = 8;
-	p->nbRows = 1;
-
-	if (p->img == NULL) {
-		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
-		return;
-	}
-
-	/* Redimensionner - flip si regarde à gauche */
-	if (p->facingLeft) {
-		SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-		if (scaled) {
-			p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
-			SDL_FreeSurface(scaled);
-		}
-		if (p->imgScaled == NULL) {
-			p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-		}
-	} else {
-		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-	}
-	if (p->imgScaled == NULL) {
-		p->imgScaled = p->img;
-	}
-
-	/* Mettre à jour les dimensions */
-	p->posimg.y = 0;
-	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
-	p->posimg.h = (int)(p->spriteHeight * p->scale);
-
-	/* Position de départ de l'animation */
-	if (p->facingLeft) {
-		/* Sprite flippé: commencer à droite (dernière frame visuellement) */
-		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
-	} else {
-		p->posimg.x = 0;
-	};
-
-	/* Réinitialiser l'animation */
-	p->animCounter = 0;
-	p->sens = 0;
+	p->effectFrameCounter = 0;
 
 	/* Repositionner au sol */
-	p->ground = 480 - p->posimg.h;
+	p->ground = GROUND_Y - p->sprite.frame.h;
 	p->posscreen.y = p->ground;
 	p->velocityY = 0.0f;
 	p->onGround = 1;
-	p->isJump = 0;
 
-	/* L'effet s3 sera chargé à la dernière frame de s2 */
-	p->effectImg = NULL;
-	p->effectScaled = NULL;
-	p->effectFrameCounter = 0;
-	p->effectAnimCounter = 0;
+	/* Effet sera chargé à la dernière frame */
+	p->effect.scaled = NULL;
 }
 
-/* Fonction interne pour revenir à l'état normal */
+/* ========================================
+ * Retour à l'état normal
+ * ======================================== */
+
 static void return_to_normal(perso *p)
 {
 	if (!p)
 		return;
 
-	/* Libérer les surfaces de s2 */
-	if (p->imgScaled && p->imgScaled != p->img) {
-		SDL_FreeSurface(p->imgScaled);
-		p->imgScaled = NULL;
-	}
-	if (p->img) {
-		SDL_FreeSurface(p->img);
-		p->img = NULL;
+	/* Libérer le sprite d'attaque */
+	if (p->sprite.scaled) {
+		SDL_FreeSurface(p->sprite.scaled);
+		p->sprite.scaled = NULL;
 	}
 
-	/* Libérer l'effet s3 */
-	if (p->effectScaled && p->effectScaled != p->effectImg) {
-		SDL_FreeSurface(p->effectScaled);
-		p->effectScaled = NULL;
-	}
-	if (p->effectImg) {
-		SDL_FreeSurface(p->effectImg);
-		p->effectImg = NULL;
+	/* Libérer l'effet */
+	if (p->effect.scaled) {
+		SDL_FreeSurface(p->effect.scaled);
+		p->effect.scaled = NULL;
 	}
 
-	/* Revenir à s1 */
-	p->state = 0;
+	/* Charger sprite idle */
+	load_sprite(&p->sprite, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT,
+	            SPRITE_S1_FRAMES, p->scale, p->facingLeft);
+
 	p->isTransforming = 0;
 	p->transformFrame = 0;
 
-	/* Charger s1.png */
-	p->img = IMG_Load("assets/s1.png");
-	p->spriteWidth = 624;
-	p->spriteHeight = 340;
-	p->nbFrames = 3;
-	p->nbRows = 1;
-
-	if (p->img == NULL) {
-		fprintf(stderr, "Erreur: impossible de charger le sprite\n");
-		return;
-	}
-
-	/* Redimensionner - flip si regarde à gauche */
-	if (p->facingLeft) {
-		SDL_Surface *scaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-		if (scaled) {
-			p->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
-			SDL_FreeSurface(scaled);
-		}
-	} else {
-		p->imgScaled = zoomSurface(p->img, p->scale, p->scale, SMOOTHING_ON);
-	}
-	if (p->imgScaled == NULL) {
-		p->imgScaled = p->img;
-	}
-
-	/* Mettre à jour les dimensions */
-	p->posimg.y = 0;
-	p->posimg.w = (int)((p->spriteWidth / p->nbFrames) * p->scale);
-	p->posimg.h = (int)(p->spriteHeight * p->scale);
-
-	/* Position de départ: dernière frame si flippé */
-	if (p->facingLeft) {
-		p->posimg.x = (int)(p->spriteWidth * p->scale) - p->posimg.w;
-	} else {
-		p->posimg.x = 0;
-	}
-
-	/* Réinitialiser l'animation */
-	p->animCounter = 0;
-
 	/* Repositionner au sol */
-	p->ground = 480 - p->posimg.h;
+	p->ground = GROUND_Y - p->sprite.frame.h;
 	p->posscreen.y = p->ground;
 	p->velocityY = 0.0f;
 	p->onGround = 1;
-	p->isJump = 0;
+	p->animCounter = 0;
 }
+
+/* ========================================
+ * Animation
+ * ======================================== */
 
 static void animate_perso(perso *p)
 {
-	if (!p || !p->imgScaled)
+	if (!p || !p->sprite.scaled)
 		return;
 
-	/* Si en mouvement droite (s4), garder la première frame - pas d'animation */
-	if (p->isMovingRight) {
-		p->posimg.x = 0;
-		p->posimg.y = 0;
+	/* Pas d'animation pendant le mouvement (frame statique) */
+	if (p->isMovingRight || p->isMovingLeft)
 		return;
-	}
 
-	/* Si en mouvement gauche (s4 flippé), garder la dernière frame - pas d'animation */
-	if (p->isMovingLeft) {
-		/* Pour l'image flippée, on garde la position calculée dans set_moving_sprite */
-		p->posimg.y = 0;
-		return;
-	}
-
-	/* Si plusieurs lignes, utiliser sens pour la direction, sinon rester sur ligne 0 */
-	if (p->nbRows > 1) {
-		p->posimg.y = (int)(p->sens * (p->spriteHeight / p->nbRows) * p->scale);
-	} else {
-		p->posimg.y = 0;
-	}
-
-	/* Incrementer le compteur et changer de frame seulement quand il atteint animSpeed */
 	p->animCounter++;
-	if (p->animCounter >= p->animSpeed) {
-		p->animCounter = 0;
-		
-		/* Animer selon la direction */
-		if (p->facingLeft && p->isTransforming) {
-			/* Sprite flippé: animer de droite à gauche */
-			p->posimg.x -= p->posimg.w;
-			if (p->posimg.x < 0) {
-				p->posimg.x = 0;
-			}
-		} else {
-			/* Sprite normal: animer de gauche à droite */
-			p->posimg.x += p->posimg.w;
-			/* Boucler seulement si pas en transformation */
-			if (p->posimg.x >= (int)(p->spriteWidth * p->scale) && !p->isTransforming) {
-				p->posimg.x = 0;
-			}
+	if (p->animCounter < p->animSpeed)
+		return;
+
+	p->animCounter = 0;
+
+	int maxX = (int)(p->sprite.width * p->scale) - p->sprite.frame.w;
+
+	/* Animation selon direction */
+	if (p->facingLeft && p->isTransforming) {
+		p->sprite.frame.x -= p->sprite.frame.w;
+		if (p->sprite.frame.x < 0)
+			p->sprite.frame.x = 0;
+	} else {
+		p->sprite.frame.x += p->sprite.frame.w;
+		if (p->sprite.frame.x > maxX) {
+			if (p->isTransforming)
+				p->sprite.frame.x = maxX;  /* Rester à la dernière frame */
+			else
+				p->sprite.frame.x = 0;     /* Boucler l'animation */
+		}
+	}
+
+	/* Gestion de l'attaque */
+	if (p->isTransforming) {
+		p->transformFrame++;
+
+		/* Charger l'effet à la dernière frame */
+		if (p->transformFrame == p->sprite.nbFrames - 1 && !p->effect.scaled) {
+			const char *effectPath = p->facingLeft ? SPRITE_S5_PATH : SPRITE_S3_PATH;
+			int effectW = p->facingLeft ? SPRITE_S5_WIDTH : SPRITE_S3_WIDTH;
+			int effectH = p->facingLeft ? SPRITE_S5_HEIGHT : SPRITE_S3_HEIGHT;
+
+			p->effect.scaled = load_and_scale(effectPath, p->scale, 0);
+			p->effect.frame.w = (int)(effectW * p->scale);
+			p->effect.frame.h = (int)(effectH * p->scale);
+			p->effectFrameCounter = 0;
 		}
 
-		/* Si en transformation, compter les frames */
-		if (p->isTransforming) {
-			p->transformFrame++;
+		/* Afficher l'effet */
+		if (p->effect.scaled) {
+			p->effectFrameCounter++;
 
-			/* À la dernière frame de s2, charger et afficher l'effet */
-			if (p->transformFrame == p->nbFrames - 1 && p->effectImg == NULL) {
-				if (p->facingLeft) {
-					/* Attaque gauche: s5.png */
-					p->effectImg = IMG_Load("assets/s5.png");
-					p->effectWidth = 1224;
-					p->effectHeight = 496;
-				} else {
-					/* Attaque droite: s3.png */
-					p->effectImg = IMG_Load("assets/s3.png");
-					p->effectWidth = 1645;
-					p->effectHeight = 752;
-				}
-				if (p->effectImg != NULL) {
-					p->effectScaled = zoomSurface(p->effectImg, p->scale, p->scale, SMOOTHING_ON);
-					if (p->effectScaled == NULL) {
-						p->effectScaled = p->effectImg;
-					}
-
-					/* Image statique - utiliser toute l'image */
-					p->effectFrame.x = 0;
-					p->effectFrame.y = 0;
-					p->effectFrame.w = (int)(p->effectWidth * p->scale);
-					p->effectFrame.h = (int)(p->effectHeight * p->scale);
-
-					/* Positionner l'effet selon la direction */
-					int overlap = 20;
-					if (p->facingLeft) {
-						/* Effet à gauche du joueur */
-						p->effectPos.x = p->posscreen.x - p->effectFrame.w + overlap;
-					} else {
-						/* Effet à droite du joueur */
-						p->effectPos.x = p->posscreen.x + p->posimg.w - overlap;
-					}
-					p->effectPos.y = p->posscreen.y - (p->effectFrame.h - p->posimg.h) / 2;
-
-					p->effectFrameCounter = 0;
-				}
-			}
-
-			/* Afficher l'effet pendant quelques frames puis revenir à l'état normal */
-			if (p->effectScaled) {
-				p->effectFrameCounter++;
-				/* Mettre à jour la position de l'effet (suivre le joueur) */
-				int overlap = 20;
-				if (p->facingLeft) {
-					p->effectPos.x = p->posscreen.x - p->effectFrame.w + overlap;
-				} else {
-					p->effectPos.x = p->posscreen.x + p->posimg.w - overlap;
-				}
-				p->effectPos.y = p->posscreen.y - (p->effectFrame.h - p->posimg.h) / 2;
-
-				/* Afficher l'effet pendant 5 frames puis revenir à l'état normal */
-				if (p->effectFrameCounter >= 5) {
-					return_to_normal(p);
-					return;
-				}
+			int overlap = 20;
+			if (p->facingLeft) {
+				p->effectPos.x = p->posscreen.x - p->effect.frame.w + overlap;
 			} else {
-				/* Pas d'effet, continuer normalement jusqu'à la fin de s2 */
-				if (p->transformFrame >= p->nbFrames) {
-					return_to_normal(p);
-					return;
-				}
+				p->effectPos.x = p->posscreen.x + p->sprite.frame.w - overlap;
 			}
-		}
+			p->effectPos.y = p->posscreen.y - (p->effect.frame.h - p->sprite.frame.h) / 2;
 
-		/* Boucler l'animation (pour sprites non-flippés) */
-		if (!p->facingLeft) {
-			if (p->posimg.x >= (int)(p->spriteWidth * p->scale) - p->posimg.w) {
-				p->posimg.x = 0;
+			if (p->effectFrameCounter >= EFFECT_DURATION) {
+				return_to_normal(p);
+				return;
 			}
+		} else if (p->transformFrame >= p->sprite.nbFrames) {
+			return_to_normal(p);
 		}
 	}
 }
 
+/* ========================================
+ * Mise à jour
+ * ======================================== */
+
 void update_perso(perso *p)
 {
-	if (!p || !p->imgScaled)
+	if (!p || !p->sprite.scaled)
 		return;
 
-	/* Mouvement horizontal avec acceleration simple */
-	if (p->direction == 1 && p->speed < 7.0f) {
-		p->speed += 0.5f;
-	} else if (p->direction == -1 && p->speed > -7.0f) {
-		p->speed -= 0.5f;
-	} else if (p->direction == 0) {
-		/* friction */
+	/* Mouvement horizontal */
+	if (p->direction == 1 && p->speed < PLAYER_MAX_SPEED)
+		p->speed += PLAYER_ACCEL;
+	else if (p->direction == -1 && p->speed > -PLAYER_MAX_SPEED)
+		p->speed -= PLAYER_ACCEL;
+	else if (p->direction == 0) {
 		if (p->speed > 0.1f)
-			p->speed -= 0.3f;
+			p->speed -= PLAYER_FRICTION;
 		else if (p->speed < -0.1f)
-			p->speed += 0.3f;
+			p->speed += PLAYER_FRICTION;
 		else
 			p->speed = 0.0f;
 	}
 
 	p->posscreen.x += (int)p->speed;
 
-	/* Limites de l'ecran */
+	/* Limites de l'écran */
 	if (p->posscreen.x < 0)
 		p->posscreen.x = 0;
-	if (p->posscreen.x + p->posimg.w > 1200)
-		p->posscreen.x = 1200 - p->posimg.w;
+	if (p->posscreen.x + p->sprite.frame.w > SCREEN_WIDTH)
+		p->posscreen.x = SCREEN_WIDTH - p->sprite.frame.w;
 
-	/* Gravite / saut - seulement si pas en mouvement droite ou gauche */
+	/* Gravité */
 	if (!p->isMovingRight && !p->isMovingLeft) {
-		p->velocityY += p->gravity;
+		p->velocityY += PLAYER_GRAVITY;
 		p->posscreen.y += (int)p->velocityY;
 
 		if (p->posscreen.y >= p->ground) {
 			p->posscreen.y = p->ground;
-			p->velocityY   = 0.0f;
-			p->onGround    = 1;
-			p->isJump      = 0;
+			p->velocityY = 0.0f;
+			p->onGround = 1;
 		}
 	}
 
 	animate_perso(p);
 }
 
+/* ========================================
+ * Rendu
+ * ======================================== */
+
 void render_perso(const perso *p, SDL_Surface *screen)
 {
-	if (!p || !p->imgScaled || !screen)
+	if (!p || !p->sprite.scaled || !screen)
 		return;
 
-	SDL_BlitSurface(p->imgScaled, (SDL_Rect *)&p->posimg, screen,
-					(SDL_Rect *)&p->posscreen);
+	SDL_BlitSurface(p->sprite.scaled, (SDL_Rect *)&p->sprite.frame, screen,
+	                (SDL_Rect *)&p->posscreen);
 
-	/* Afficher l'effet s3 si en transformation */
-	if (p->isTransforming && p->effectScaled) {
-		SDL_BlitSurface(p->effectScaled, NULL, screen,
-						(SDL_Rect *)&p->effectPos);
+	/* Afficher l'effet si en attaque */
+	if (p->isTransforming && p->effect.scaled) {
+		SDL_BlitSurface(p->effect.scaled, NULL, screen,
+		                (SDL_Rect *)&p->effectPos);
 	}
 }
+
+/* ========================================
+ * Libération mémoire
+ * ======================================== */
 
 void free_perso(perso *p)
 {
 	if (!p)
 		return;
 
-	if (p->imgScaled && p->imgScaled != p->img) {
-		SDL_FreeSurface(p->imgScaled);
-		p->imgScaled = NULL;
+	if (p->sprite.scaled) {
+		SDL_FreeSurface(p->sprite.scaled);
+		p->sprite.scaled = NULL;
 	}
-	if (p->img) {
-		SDL_FreeSurface(p->img);
-		p->img = NULL;
+	if (p->effect.scaled) {
+		SDL_FreeSurface(p->effect.scaled);
+		p->effect.scaled = NULL;
 	}
-
-	/* Libérer l'effet */
-	if (p->effectScaled && p->effectScaled != p->effectImg) {
-		SDL_FreeSurface(p->effectScaled);
-		p->effectScaled = NULL;
-	}
-	if (p->effectImg) {
-		SDL_FreeSurface(p->effectImg);
-		p->effectImg = NULL;
-	}
-}
-
-/*
- * Gestion du second personnage (meme logique)
- */
-
-
-
-
-
-
-
-/*
- * Gestion des images simples
- */
-
-int init_image(image *m, const char *path, int x, int y)
-{
-	if (!m || !path)
-		return 0;
-
-	m->img = IMG_Load(path);
-	if (m->img == NULL) {
-		fprintf(stderr, "Erreur: impossible de charger %s\n", path);
-		return 0;
-	}
-
-	m->pos.x = x;
-	m->pos.y = y;
-	return 1;
-}
-
-void render_image(const image *A, SDL_Surface *screen)
-{
-	if (!A || !A->img || !screen)
-		return;
-
-	SDL_BlitSurface(A->img, NULL, screen, (SDL_Rect *)&A->pos);
-}
-
-void free_image(image *A)
-{
-	if (!A)
-		return;
-
-	if (A->img) {
-		SDL_FreeSurface(A->img);
-		A->img = NULL;
-	}
-}
-
-/*
- * Etat de jeu et HUD (version minimale sans texte SDL_ttf)
- */
-
-void init_game_state(GameState *g)
-{
-	if (!g)
-		return;
-
-	g->score = 0;
-	g->lives = 3;
-	g->state = 1; /* directement en mode jeu pour l'instant */
-}
-
-void render_hud(SDL_Surface *screen, const GameState *g)
-{
-	(void)g;
-
-	if (!screen)
-		return;
-
-	/* HUD minimal: on pourrait dessiner un bandeau en haut, mais sans SDL_ttf
-	   on se limite pour l'instant a la logique interne (score/vies dans GameState).
-	   Tu pourras rajouter du texte plus tard avec SDL_ttf. */
 }
 
 

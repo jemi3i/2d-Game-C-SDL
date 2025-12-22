@@ -1,7 +1,7 @@
 #include <SDL/SDL.h>
 #include <SDL/SDL_image.h>
-
 #include <stdio.h>
+#include "config.h"
 #include "player.h"
 #include "monster.h"
 
@@ -36,7 +36,7 @@ int main(int argc, char **argv)
 		return die_img("IMG_Load failed");
 	}
 
-	SDL_Surface *screen = SDL_SetVideoMode(1200, 600, 32, SDL_SWSURFACE);
+	SDL_Surface *screen = SDL_SetVideoMode(SCREEN_WIDTH, SCREEN_HEIGHT, 32, SDL_SWSURFACE);
 	if (!screen) {
 		SDL_FreeSurface(background);
 		return die_sdl("SDL_SetVideoMode failed");
@@ -63,12 +63,10 @@ int main(int argc, char **argv)
 					quit = 1;
 				} else if (e.key.keysym.sym == SDLK_LEFT) {
 					player.direction = -1;
-					player.sens = 1;
-					set_moving_sprite(&player, -1);  /* Charger s4.png flippé */
+					set_moving_sprite(&player, -1);
 				} else if (e.key.keysym.sym == SDLK_RIGHT) {
 					player.direction = 1;
-					player.sens = 2;
-					set_moving_sprite(&player, 1);  /* Charger s4.png */
+					set_moving_sprite(&player, 1);
 				} else if (e.key.keysym.sym == SDLK_SPACE || e.key.keysym.sym == SDLK_UP) {
 					trigger_jump(&player);
 				} else if (e.key.keysym.sym == SDLK_f) {
@@ -78,12 +76,10 @@ int main(int argc, char **argv)
 			case SDL_KEYUP:
 				if (e.key.keysym.sym == SDLK_LEFT && player.direction == -1) {
 					player.direction = 0;
-					player.sens = 0;
-					set_moving_sprite(&player, 0);  /* Revenir à s1.png */
+					set_moving_sprite(&player, 0);
 				} else if (e.key.keysym.sym == SDLK_RIGHT && player.direction == 1) {
 					player.direction = 0;
-					player.sens = 0;
-					set_moving_sprite(&player, 0);  /* Revenir à s1.png */
+					set_moving_sprite(&player, 0);
 				}
 				break;
 			default:

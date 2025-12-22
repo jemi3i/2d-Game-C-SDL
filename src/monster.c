@@ -1,43 +1,38 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include "monster.h"
+
+/* Helper: charger le sprite du monstre */
+static void load_monster_sprite(monster *m, int flip)
+{
+	if (m->sprite.scaled) {
+		SDL_FreeSurface(m->sprite.scaled);
+		m->sprite.scaled = NULL;
+	}
+
+	m->sprite.scaled = load_and_scale(MONSTER_PATH, m->scale, flip);
+	m->sprite.width = MONSTER_WIDTH;
+	m->sprite.height = MONSTER_HEIGHT;
+	m->sprite.nbFrames = MONSTER_FRAMES;
+	m->sprite.frame.y = 0;
+	m->sprite.frame.w = (int)((MONSTER_WIDTH / MONSTER_FRAMES) * m->scale);
+	m->sprite.frame.h = (int)(MONSTER_HEIGHT * m->scale);
+	m->sprite.frame.x = flip ? (int)(MONSTER_WIDTH * m->scale) - m->sprite.frame.w : 0;
+}
 
 void init_monster(monster *m, int x, int patrolL, int patrolR)
 {
 	if (!m)
 		return;
 
-	m->img = IMG_Load("assets/monster.png");
-	if (m->img == NULL) {
-		fprintf(stderr, "Erreur: impossible de charger assets/monster.png\n");
-		return;
-	}
+	m->scale = SPRITE_SCALE;
+	m->sprite.img = NULL;
+	m->sprite.scaled = NULL;
 
-	/* Redimensionner à 50% */
-	m->scale = 0.5f;
-	
-	/* Le monstre commence vers la gauche - le sprite original regarde à droite, donc flipper */
-	SDL_Surface *scaled = zoomSurface(m->img, m->scale, m->scale, SMOOTHING_ON);
-	if (scaled) {
-		m->imgScaled = scaled;  /* Garder le sprite original d'abord */
-	} else {
-		m->imgScaled = m->img;
-		m->scale = 1.0f;
-	}
+	/* Charger le sprite (regarde à droite par défaut) */
+	load_monster_sprite(m, 0);
 
-	/* Dimensions du spritesheet */
-	m->spriteWidth = 2268;
-	m->spriteHeight = 284;
-	m->nbFrames = 10;
-
-	/* Dimensions d'une frame (après scale) */
-	m->posimg.x = 0;  /* Première frame */
-	m->posimg.y = 0;
-	m->posimg.w = (int)((m->spriteWidth / m->nbFrames) * m->scale);
-	m->posimg.h = (int)(m->spriteHeight * m->scale);
-
-	/* Position à l'écran */
-	m->ground = 480 - m->posimg.h;
+	/* Position */
+	m->ground = GROUND_Y - m->sprite.frame.h;
 	m->posscreen.x = x;
 	m->posscreen.y = m->ground;
 
@@ -46,81 +41,61 @@ void init_monster(monster *m, int x, int patrolL, int patrolR)
 	m->patrolRight = patrolR;
 	m->direction = 1;  /* Commence vers la droite */
 	m->facingLeft = 0;
-	m->speed = 2.0f;
+	m->speed = MONSTER_SPEED;
 
 	/* Animation */
 	m->animCounter = 0;
-	m->animSpeed = 6;
+	m->animSpeed = MONSTER_ANIM_SPEED;
 }
 
 void update_monster(monster *m)
 {
-	if (!m || !m->imgScaled)
+	if (!m || !m->sprite.scaled)
 		return;
 
-	/* Déplacement automatique (patrouille) */
+	/* Déplacement */
 	m->posscreen.x += (int)(m->direction * m->speed);
 
-	/* Inverser la direction aux limites */
+	/* Inverser aux limites */
 	if (m->posscreen.x <= m->patrolLeft && m->direction == -1) {
 		m->posscreen.x = m->patrolLeft;
 		m->direction = 1;
 		m->facingLeft = 0;
-		
-		/* Sprite normal pour regarder à droite */
-		if (m->imgScaled && m->imgScaled != m->img) {
-			SDL_FreeSurface(m->imgScaled);
-		}
-		m->imgScaled = zoomSurface(m->img, m->scale, m->scale, SMOOTHING_ON);
-		m->posimg.x = 0;  /* Première frame */
+		load_monster_sprite(m, 0);
 	}
-	else if (m->posscreen.x + m->posimg.w >= m->patrolRight && m->direction == 1) {
-		m->posscreen.x = m->patrolRight - m->posimg.w;
+	else if (m->posscreen.x + m->sprite.frame.w >= m->patrolRight && m->direction == 1) {
+		m->posscreen.x = m->patrolRight - m->sprite.frame.w;
 		m->direction = -1;
 		m->facingLeft = 1;
-		
-		/* Flipper le sprite pour regarder à gauche */
-		if (m->imgScaled && m->imgScaled != m->img) {
-			SDL_FreeSurface(m->imgScaled);
-		}
-		SDL_Surface *scaled = zoomSurface(m->img, m->scale, m->scale, SMOOTHING_ON);
-		if (scaled) {
-			m->imgScaled = zoomSurface(scaled, -1.0, 1.0, SMOOTHING_ON);
-			SDL_FreeSurface(scaled);
-		}
-		m->posimg.x = (int)(m->spriteWidth * m->scale) - m->posimg.w;  /* Dernière frame */
+		load_monster_sprite(m, 1);
 	}
 
 	/* Animation */
 	m->animCounter++;
 	if (m->animCounter >= m->animSpeed) {
 		m->animCounter = 0;
-		
-		int maxX = (int)(m->spriteWidth * m->scale) - m->posimg.w;
-		
+
+		int maxX = (int)(m->sprite.width * m->scale) - m->sprite.frame.w;
+
 		if (m->facingLeft) {
-			/* Sprite flippé: animer de droite à gauche */
-			m->posimg.x -= m->posimg.w;
-			if (m->posimg.x < 0) {
-				m->posimg.x = maxX;
-			}
+			m->sprite.frame.x -= m->sprite.frame.w;
+			if (m->sprite.frame.x < 0)
+				m->sprite.frame.x = maxX;
 		} else {
-			/* Sprite normal: animer de gauche à droite */
-			m->posimg.x += m->posimg.w;
-			if (m->posimg.x > maxX) {
-				m->posimg.x = 0;
-			}
+			m->sprite.frame.x += m->sprite.frame.w;
+			if (m->sprite.frame.x > maxX)
+				m->sprite.frame.x = 0;
 		}
 	}
 }
 
 void render_monster(const monster *m, SDL_Surface *screen)
 {
-	if (!m || !m->imgScaled || !screen)
+	if (!m || !m->sprite.scaled || !screen)
 		return;
 
-	SDL_BlitSurface(m->imgScaled, (SDL_Rect *)&m->posimg, screen,
-					(SDL_Rect *)&m->posscreen);
+	SDL_BlitSurface(m->sprite.scaled, (SDL_Rect *)&m->sprite.frame, screen,
+	                (SDL_Rect *)&m->posscreen);
 }
 
 void free_monster(monster *m)
@@ -128,12 +103,8 @@ void free_monster(monster *m)
 	if (!m)
 		return;
 
-	if (m->imgScaled && m->imgScaled != m->img) {
-		SDL_FreeSurface(m->imgScaled);
-		m->imgScaled = NULL;
-	}
-	if (m->img) {
-		SDL_FreeSurface(m->img);
-		m->img = NULL;
+	if (m->sprite.scaled) {
+		SDL_FreeSurface(m->sprite.scaled);
+		m->sprite.scaled = NULL;
 	}
 }
