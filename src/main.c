@@ -110,14 +110,39 @@ int main(int argc, char **argv)
 			update_monster(&enemy);
 
 		/* Détection de collision joueur/monstre (à chaque frame) */
-		if (!game_over && check_collision(&player.posscreen, &enemy.posscreen)) {
-			if (!player.invincible) {
-				player.vie--;
-				player.invincible = 1;
-				player.invincibleTimer = PLAYER_INVINCIBLE_TIME;
-				printf("Le joueur a %d vies restantes !\n", player.vie);
-				if (player.vie <= 0) {
-					game_over = 1;
+		if (!game_over) {
+			int collision = check_collision(&player.posscreen, &enemy.posscreen);
+			int in_attack_range = 0;
+
+			/* Vérifier si le joueur est à portée d'attaque (même sans collision parfaite) */
+			if (player.isTransforming) {
+				int player_center = player.posscreen.x + player.posscreen.w / 2;
+				int monster_center = enemy.posscreen.x + enemy.posscreen.w / 2;
+				int distance = abs(player_center - monster_center);
+				int attack_range = 150;  /* Portée d'attaque en pixels */
+				in_attack_range = (distance <= attack_range);
+			}
+
+			if (collision || in_attack_range) {
+				if (player.isTransforming && !player.attackDamageDealt) {
+					/* Joueur attaque : monstre prend des dégâts (une seule fois par attaque) */
+					damage_monster(&enemy, 1);
+					player.attackDamageDealt = 1;  /* Marquer que les dégâts ont été infligés */
+					/* Vérifier si le monstre est mort */
+					if (enemy.vie <= 0) {
+						/* Réinitialiser le monstre ou le cacher */
+						init_monster(&enemy, 600, 500, 700); /* Réinitialiser à sa position de départ */
+						printf("Monstre vaincu ! Il réapparaît.\n");
+					}
+				} else if (!player.invincible && collision) {
+					/* Collision normale : joueur prend des dégâts */
+					player.vie--;
+					player.invincible = 1;
+					player.invincibleTimer = PLAYER_INVINCIBLE_TIME;
+					printf("Le joueur a %d vies restantes !\n", player.vie);
+					if (player.vie <= 0) {
+						game_over = 1;
+					}
 				}
 			}
 		}
@@ -133,13 +158,23 @@ int main(int argc, char **argv)
 
 		/* Affichage des vies */
 		char vie_text[32];
-		snprintf(vie_text, sizeof(vie_text), "Vies : %d", player.vie);
+		snprintf(vie_text, sizeof(vie_text), "Vies joueur : %d", player.vie);
 		SDL_Color color = {255, 255, 255, 0};
 		SDL_Surface *vie_surf = TTF_RenderText_Blended(font, vie_text, color);
 		if (vie_surf) {
 			SDL_Rect dst = {20, 20, 0, 0};
 			SDL_BlitSurface(vie_surf, NULL, screen, &dst);
 			SDL_FreeSurface(vie_surf);
+		}
+
+		/* Affichage des vies du monstre */
+		char vie_monster_text[32];
+		snprintf(vie_monster_text, sizeof(vie_monster_text), "Vies monstre : %d", enemy.vie);
+		SDL_Surface *vie_monster_surf = TTF_RenderText_Blended(font, vie_monster_text, color);
+		if (vie_monster_surf) {
+			SDL_Rect dst_monster = {20, 50, 0, 0};
+			SDL_BlitSurface(vie_monster_surf, NULL, screen, &dst_monster);
+			SDL_FreeSurface(vie_monster_surf);
 		}
 
 		if (game_over) {

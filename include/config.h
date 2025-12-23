@@ -39,6 +39,9 @@
 #define MONSTER_HEIGHT      284
 #define MONSTER_FRAMES      10
 
+/* ===== Vies ===== */
+#define MONSTER_VIE_MAX     3
+
 /* ===== Physique ===== */
 #define PLAYER_GRAVITY      0.8f
 #define PLAYER_JUMP_FORCE   15.0f

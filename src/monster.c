@@ -17,6 +17,10 @@ static void load_monster_sprite(monster *m, int flip)
 	m->sprite.frame.w = (int)((MONSTER_WIDTH / MONSTER_FRAMES) * m->scale);
 	m->sprite.frame.h = (int)(MONSTER_HEIGHT * m->scale);
 	m->sprite.frame.x = flip ? (int)(MONSTER_WIDTH * m->scale) - m->sprite.frame.w : 0;
+	
+	/* Mettre à jour les dimensions de collision */
+	m->posscreen.w = m->sprite.frame.w;
+	m->posscreen.h = m->sprite.frame.h;
 }
 
 void init_monster(monster *m, int x, int patrolL, int patrolR)
@@ -35,6 +39,8 @@ void init_monster(monster *m, int x, int patrolL, int patrolR)
 	m->ground = GROUND_Y - m->sprite.frame.h;
 	m->posscreen.x = x;
 	m->posscreen.y = m->ground;
+	m->posscreen.w = m->sprite.frame.w;  /* Largeur du rectangle de collision */
+	m->posscreen.h = m->sprite.frame.h;  /* Hauteur du rectangle de collision */
 
 	/* Patrouille */
 	m->patrolLeft = patrolL;
@@ -46,6 +52,9 @@ void init_monster(monster *m, int x, int patrolL, int patrolR)
 	/* Animation */
 	m->animCounter = 0;
 	m->animSpeed = MONSTER_ANIM_SPEED;
+
+	/* Vies */
+	m->vie = MONSTER_VIE_MAX;
 }
 
 void update_monster(monster *m)
@@ -107,4 +116,12 @@ void free_monster(monster *m)
 		SDL_FreeSurface(m->sprite.scaled);
 		m->sprite.scaled = NULL;
 	}
+}
+
+void damage_monster(monster *m, int damage)
+{
+	if (!m || m->vie <= 0) return;
+	m->vie -= damage;
+	if (m->vie < 0) m->vie = 0;
+	printf("Monstre a %d vies restantes !\n", m->vie);
 }

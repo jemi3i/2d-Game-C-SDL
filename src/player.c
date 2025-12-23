@@ -57,6 +57,14 @@ static void load_sprite(Sprite *s, const char *path, int w, int h, int frames, f
 	s->frame.h = (int)(h * scale);
 }
 
+/* Helper: charger sprite et mettre à jour collision */
+static void load_player_sprite(perso *p, const char *path, int w, int h, int frames, float scale, int flip)
+{
+	load_sprite(&p->sprite, path, w, h, frames, scale, flip);
+	p->posscreen.w = p->sprite.frame.w;
+	p->posscreen.h = p->sprite.frame.h;
+}
+
 /* ========================================
  * Initialisation
  * ======================================== */
@@ -69,12 +77,14 @@ void init_perso(perso *p)
 	p->scale = SPRITE_SCALE;
 
 	/* Charger sprite idle (s1) */
-	load_sprite(&p->sprite, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT, 
-	            SPRITE_S1_FRAMES, p->scale, 0);
+	load_player_sprite(p, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT, 
+	                   SPRITE_S1_FRAMES, p->scale, 0);
 
 	/* Position initiale */
 	p->posscreen.x = 200;
 	p->posscreen.y = GROUND_Y - p->sprite.frame.h;
+	p->posscreen.w = p->sprite.frame.w;  /* Largeur du rectangle de collision */
+	p->posscreen.h = p->sprite.frame.h;  /* Hauteur du rectangle de collision */
 	p->ground = p->posscreen.y;
 
 	/* État initial */
@@ -103,6 +113,7 @@ void init_perso(perso *p)
 	p->vie = PLAYER_VIE_MAX;
 	p->invincible = 0;
 	p->invincibleTimer = 0;
+	p->attackDamageDealt = 0;
 }
 
 /* ========================================
@@ -151,16 +162,16 @@ void set_moving_sprite(perso *p, int direction)
 
 	if (direction == 1) {
 		/* Mouvement droite */
-		load_sprite(&p->sprite, SPRITE_S4_PATH, SPRITE_S4_WIDTH, SPRITE_S4_HEIGHT,
-		            SPRITE_S4_FRAMES, p->scale, 0);
+		load_player_sprite(p, SPRITE_S4_PATH, SPRITE_S4_WIDTH, SPRITE_S4_HEIGHT,
+		                   SPRITE_S4_FRAMES, p->scale, 0);
 	} else if (direction == -1) {
 		/* Mouvement gauche (flippé) */
-		load_sprite(&p->sprite, SPRITE_S4_PATH, SPRITE_S4_WIDTH, SPRITE_S4_HEIGHT,
-		            SPRITE_S4_FRAMES, p->scale, 1);
+		load_player_sprite(p, SPRITE_S4_PATH, SPRITE_S4_WIDTH, SPRITE_S4_HEIGHT,
+		                   SPRITE_S4_FRAMES, p->scale, 1);
 	} else {
-		/* Idle */
-		load_sprite(&p->sprite, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT,
-		            SPRITE_S1_FRAMES, p->scale, p->facingLeft);
+		/* Arrêt */
+		load_player_sprite(p, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT,
+		                   SPRITE_S1_FRAMES, p->scale, p->facingLeft);
 	}
 
 	/* Ajuster la position Y */
@@ -192,12 +203,13 @@ void toggle_state(perso *p)
 	}
 
 	/* Charger sprite d'attaque (s2) */
-	load_sprite(&p->sprite, SPRITE_S2_PATH, SPRITE_S2_WIDTH, SPRITE_S2_HEIGHT,
-	            SPRITE_S2_FRAMES, p->scale, p->facingLeft);
+	load_player_sprite(p, SPRITE_S2_PATH, SPRITE_S2_WIDTH, SPRITE_S2_HEIGHT,
+	                   SPRITE_S2_FRAMES, p->scale, p->facingLeft);
 
 	p->isTransforming = 1;
 	p->transformFrame = 0;
 	p->effectFrameCounter = 0;
+	p->attackDamageDealt = 0;  /* Réinitialiser le flag de dégâts pour cette nouvelle attaque */
 
 	/* Repositionner au sol */
 	p->ground = GROUND_Y - p->sprite.frame.h;
@@ -231,11 +243,12 @@ static void return_to_normal(perso *p)
 	}
 
 	/* Charger sprite idle */
-	load_sprite(&p->sprite, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT,
-	            SPRITE_S1_FRAMES, p->scale, p->facingLeft);
+	load_player_sprite(p, SPRITE_S1_PATH, SPRITE_S1_WIDTH, SPRITE_S1_HEIGHT,
+	                   SPRITE_S1_FRAMES, p->scale, p->facingLeft);
 
 	p->isTransforming = 0;
 	p->transformFrame = 0;
+	p->attackDamageDealt = 0;  /* Réinitialiser pour permettre une nouvelle attaque */
 
 	/* Repositionner au sol */
 	p->ground = GROUND_Y - p->sprite.frame.h;

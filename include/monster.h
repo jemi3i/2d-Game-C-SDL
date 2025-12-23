@@ -22,11 +22,15 @@ typedef struct {
 
 	int patrolLeft;
 	int patrolRight;
+
+	/* Vies */
+	int vie;
 } monster;
 
 void init_monster(monster *m, int x, int patrolL, int patrolR);
 void update_monster(monster *m);
 void render_monster(const monster *m, SDL_Surface *screen);
 void free_monster(monster *m);
+void damage_monster(monster *m, int damage);
 
 #endif /* MONSTER_H */

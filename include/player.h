@@ -44,6 +44,7 @@ typedef struct {
 	int isMovingRight;
 	int isMovingLeft;
 	int effectFrameCounter;
+	int attackDamageDealt;   /* 1 si les dégâts ont été infligés pour cette attaque */
 
 	/* Vies et invulnérabilité */
 	int vie;                 /* Points de vie */
