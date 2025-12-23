@@ -17,6 +17,7 @@ typedef struct {
 } Sprite;
 
 /* ===== Structure Personnage ===== */
+
 typedef struct {
 	Sprite sprite;           /* Sprite actuel */
 	Sprite effect;           /* Effet d'attaque (s3/s5) */
@@ -43,7 +44,15 @@ typedef struct {
 	int isMovingRight;
 	int isMovingLeft;
 	int effectFrameCounter;
+
+	/* Vies et invulnérabilité */
+	int vie;                 /* Points de vie */
+	int invincible;          /* 1 si invulnérable */
+	int invincibleTimer;     /* Compteur d'invulnérabilité */
 } perso;
+
+#define PLAYER_VIE_MAX 3
+#define PLAYER_INVINCIBLE_TIME 60 /* frames */
 
 /* ===== Fonctions du personnage ===== */
 void init_perso(perso *p);

@@ -14,7 +14,7 @@ GFX_LIBS   := $(shell pkg-config --libs   SDL_gfx 2>/dev/null)
 BIN_DIR := buikd
 BIN := $(BIN_DIR)/game
 
-SRC := src/main.c src/player.c src/monster.c
+SRC := src/main.c src/player.c src/monster.c src/collision.c
 OBJ := $(SRC:src/%.c=$(BIN_DIR)/%.o)
 
 .PHONY: all run clean
@@ -28,7 +28,7 @@ $(BIN_DIR)/%.o: src/%.c | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(IMG_CFLAGS) $(GFX_CFLAGS) -I include -c $< -o $@
 
 $(BIN): $(OBJ)
-	$(CC) $(OBJ) -o $@ $(SDL_LIBS) $(IMG_LIBS) $(GFX_LIBS)
+	$(CC) $(OBJ) -o $@ $(SDL_LIBS) $(IMG_LIBS) $(GFX_LIBS) -lSDL_ttf
 
 run: $(BIN)
 	./$(BIN)

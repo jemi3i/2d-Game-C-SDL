@@ -98,6 +98,11 @@ void init_perso(perso *p)
 	/* Effet désactivé */
 	p->effect.img = NULL;
 	p->effect.scaled = NULL;
+
+	/* Vies et invulnérabilité */
+	p->vie = PLAYER_VIE_MAX;
+	p->invincible = 0;
+	p->invincibleTimer = 0;
 }
 
 /* ========================================
@@ -322,6 +327,14 @@ void update_perso(perso *p)
 {
 	if (!p || !p->sprite.scaled)
 		return;
+
+	/* Gestion de l'invulnérabilité */
+	if (p->invincible) {
+		p->invincibleTimer--;
+		if (p->invincibleTimer <= 0) {
+			p->invincible = 0;
+		}
+	}
 
 	/* Mouvement horizontal */
 	if (p->direction == 1 && p->speed < PLAYER_MAX_SPEED)
